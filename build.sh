@@ -1,6 +1,6 @@
 #!/bin/bash -e
 
-[ "$I6DEV_DEBUG" != "true" ] || eval "$(i6dev meta debug i6execllel-build I6DEV_DEBUG)"
+[ "$I6DEV_DEBUG" != "true" ] || eval "$(i6dev2 meta debug i6execllel-build I6DEV_DEBUG)" 1>/dev/null 2>&2
 
 export GOWORK=off
 
@@ -38,29 +38,16 @@ function cmd_test_unit() {
   [ ! -f cmd_unit_test.sh ] || ./cmd_unit_test.sh all
 }
 
-function cmd_test_web() {
-  go test -run '^TestWeb.*$' ./... "$@"
-}
-
-function cmd_test_remote() {
-  go test -run '^TestRemote.*$' ./... "$@"
-}
-
 function cmd_test_manual() {
   go test -run '^TestManual.*$' ./... "$@"
 }
 
 function cmd_test() {
   cmd_test_unit "$@"
-  cmd_test_web "$@"
-}
-
-function cmd_fmt() {
-  go fmt ./...
 }
 
 function cmd_version() {
-  go run . version
+  go run ./version/main/main.go "$@"
 }
 
 function cmd_release_exists() {
