@@ -1,8 +1,6 @@
 #!/bin/bash -e
 
-[ "$I6DEV_DEBUG" != "true" ] || if i6dev meta version; then eval "$(i6dev meta debug i6execllel-build I6DEV_DEBUG)"; fi
-
-export GOWORK=off
+[ "$I6DEV_DEBUG" != "true" ] || if i6dev meta version 1>/dev/null 2>&1; then eval "$(i6dev meta debug i6execllel-build I6DEV_DEBUG)"; else set -x; fi
 
 function cmd_clean() {
   local _k=""
