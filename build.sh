@@ -1,6 +1,6 @@
 #!/bin/bash -e
 
-[ "$I6DEV_DEBUG" != "true" ] || if i6dev version; then eval "$(i6dev meta debug i6execllel-build I6DEV_DEBUG)"; fi
+[ "$I6DEV_DEBUG" != "true" ] || if i6dev meta version; then eval "$(i6dev meta debug i6execllel-build I6DEV_DEBUG)"; fi
 
 export GOWORK=off
 
