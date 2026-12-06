@@ -15,20 +15,10 @@ function cmd_go() {
 
 function cmd_update() {
   go mod tidy
-  cmd_codegen
 }
 
 function cmd_run() {
   go run . "$@"
-}
-
-function cmd_build() {
-  mkdir -p bin
-  go build -o bin/execllel .
-}
-
-function cmd_codegen() {
-  go generate ./...
 }
 
 function cmd_test_unit() {
