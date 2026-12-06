@@ -1,0 +1,50 @@
+{
+  "name": "Simple Pipeline with Failure",
+  "max_concurrency": 4,
+  "env": [
+    "APP_ENV=test"
+  ],
+  "commands": [
+    {
+      "command": {
+        "id": "setup",
+        "cmd": ["echo", "==> [1/4] Bootstrapping pipeline dependencies..."]
+      }
+    },
+    {
+      "command": {
+        "id": "lint",
+        "cmd": ["echo", "==> [Parallel] Running linter independently..."]
+      },
+      "dependencies": ["-"]
+    },
+    {
+      "command": {
+        "id": "build-backend",
+        "cmd": ["sh", "-c", "echo '==> [2/4] Compiling Go backend services...' && echo 'ERROR: syntax error at line 42' >&2 && exit 1"]
+      },
+      "dependencies": ["setup"]
+    },
+    {
+      "command": {
+        "id": "build-frontend",
+        "cmd": ["echo", "==> [3/4] Bundling Web frontend assets..."]
+      },
+      "dependencies": ["setup"]
+    },
+    {
+      "command": {
+        "id": "test-e2e",
+        "cmd": ["echo", "==> [4/4] Executing integration tests..."]
+      },
+      "dependencies": ["build-backend", "build-frontend"]
+    },
+    {
+      "command": {
+        "id": "deploy",
+        "cmd": ["echo", "==> [Deploy] Deploying application..."]
+      },
+      "dependencies": ["test-e2e"]
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "name": "Large Parallel Pipeline with Failure",
+  "max_concurrency": 4,
+  "env": [
+    "PIPELINE_ENV=production",
+    "CLUSTER=us-central1"
+  ],
+  "commands": [
+    {
+      "command": {
+        "id": "bootstrap",
+        "cmd": ["sh", "-c", "echo '==> Initializing cluster resources...' && sleep 1 && echo '==> Cluster initialized'"]
+      }
+    },
+    {
+      "command": {
+        "id": "download-assets",
+        "cmd": ["sh", "-c", "echo '==> Downloading static assets from CDN...' && sleep 2.2 && echo '==> Static assets ready'"]
+      },
+      "dependencies": ["-"]
+    },
+    {
+      "command": {
+        "id": "migrate-schema",
+        "cmd": ["sh", "-c", "echo '==> Applying database migrations...' && sleep 1.5 && echo '==> Database schema up to date'"]
+      },
+      "dependencies": ["bootstrap"]
+    },
+    {
+      "command": {
+        "id": "build-microservices",
+        "cmd": ["sh", "-c", "echo '==> Compiling backend microservices...' && sleep 1 && echo 'FATAL: compilation failed: type mismatch in service/auth.go:88' >&2 && exit 1"]
+      },
+      "dependencies": ["bootstrap"]
+    },
+    {
+      "command": {
+        "id": "bundle-frontend",
+        "cmd": ["sh", "-c", "echo '==> Transpiling frontend client...' && sleep 1.3 && echo '==> Frontend bundle ready'"]
+      },
+      "dependencies": ["bootstrap"]
+    },
+    {
+      "command": {
+        "id": "run-e2e-suite",
+        "cmd": ["sh", "-c", "echo '==> Running full end-to-end test suite...' && sleep 1.2 && echo '==> E2E test suite passed'"]
+      },
+      "dependencies": ["migrate-schema", "build-microservices", "bundle-frontend", "download-assets"]
+    },
+    {
+      "command": {
+        "id": "publish-release",
+        "cmd": ["sh", "-c", "echo '==> Publishing release artifacts...' && sleep 0.4 && echo '==> Pipeline complete!'"]
+      },
+      "dependencies": ["run-e2e-suite"]
+    }
+  ]
+}

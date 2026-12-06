@@ -1,0 +1,59 @@
+{
+  "name": "Full CI/CD Pipeline Example",
+  "max_concurrency": 4,
+  "env": [
+    "APP_ENV=staging",
+    "RELEASE_VERSION=v1.0.0"
+  ],
+  "commands": [
+    {
+      "command": {
+        "id": "setup",
+        "cmd": ["echo", "==> [1/6] Bootstrapping pipeline dependencies..."]
+      }
+    },
+    {
+      "command": {
+        "id": "lint",
+        "cmd": ["echo", "==> [Parallel] Running linter independently..."]
+      },
+      "dependencies": ["-"]
+    },
+    {
+      "command": {
+        "id": "build-backend",
+        "cmd": ["echo", "==> [2/6] Compiling Go backend services..."]
+      },
+      "dependencies": ["setup"]
+    },
+    {
+      "command": {
+        "id": "build-frontend",
+        "cmd": ["echo", "==> [3/6] Bundling Web frontend assets..."]
+      },
+      "dependencies": ["setup"]
+    },
+    {
+      "command": {
+        "id": "security-audit",
+        "cmd": ["echo", "==> [4/6] Running optional security audit..."]
+      },
+      "dependencies": ["setup"],
+      "ignore_error": true
+    },
+    {
+      "command": {
+        "id": "test-e2e",
+        "cmd": ["echo", "==> [5/6] Executing integration tests (waiting on frontend & backend)..."]
+      },
+      "dependencies": ["build-backend", "build-frontend"]
+    },
+    {
+      "command": {
+        "id": "deploy",
+        "cmd": ["echo", "==> [6/6] Deploying release candidate to staging environment!"]
+      },
+      "dependencies": ["test-e2e", "security-audit"]
+    }
+  ]
+}
