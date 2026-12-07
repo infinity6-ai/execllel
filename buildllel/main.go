@@ -31,41 +31,48 @@ func main() {
 		fmt.Println(version.Version())
 	}).WithDesc("Print current project version")
 
-	// 4. Run unit test suite
-	testUnit := hub.PipeV("test-unit", func(ctx context.Context, r *execllel.Runner) {
+	// 4. Test subgroup: unit and manual test suites
+	testUnit := hub.PipeV("unit", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("id:test-unit", "NO_COLOR=1", "go", "test", "-run", "^TestUnit.*$", "./...").MustWait()
-	}).WithDesc("Run unit test suite")
+	}).WithGroup("test", "Testing pipelines").WithDesc("Run unit test suite")
 
-	// 5. Run manual test suite
-	testManual := hub.PipeV("test-manual", func(ctx context.Context, r *execllel.Runner) {
+	testManual := hub.PipeV("manual", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("id:test-manual", "NO_COLOR=1", "go", "test", "-run", "^TestManual.*$", "./...").MustWait()
-	}).WithDesc("Run manual test suite")
+	}).WithGroup("test", "Testing pipelines").WithDesc("Run manual test suite")
 
-	// 6. Run linter (go vet)
+	// Parent test command: runs both unit and manual in parallel
+	hub.Pipes("test", testUnit, testManual).WithDesc("Run full test suite (unit and manual)")
+
+	// 5. Run linter (go vet)
 	lint := hub.PipeV("lint", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("id:lint", "go", "vet", "./...").MustWait()
 	}).WithDesc("Run go vet static analysis")
 
-	// 7. Verify: runs unit tests and linter in parallel!
+	// 6. Verify: runs unit tests and linter in parallel
 	verify := hub.Pipes("verify", testUnit, lint).WithDesc("Run unit tests and linter in parallel")
 
-	// 8. Test: runs unit and manual tests in parallel!
-	hub.Pipes("test", testUnit, testManual).WithDesc("Run full test suite (unit and manual)")
-
-	// 9. Build local binary (depends on verify)
+	// 7. Build local binary (depends on verify)
 	build := hub.PipeV("build", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("id:build", "go", "build", "-o", "target/bin/execllel", ".").MustWait()
 	}).DependsOn(verify).WithDesc("Compile local execllel binary into target/bin/")
 
-	// 10. Multi-platform cross-compilation (depends on verify)
-	hub.PipeV("compile-all", func(ctx context.Context, r *execllel.Runner) {
-		l := r.Cmd("id:compile-linux", "GOOS=linux", "GOARCH=amd64", "go", "build", "-o", "target/bin/execllel-linux-amd64", ".")
-		d := r.Cmd("id:compile-darwin", "GOOS=darwin", "GOARCH=arm64", "go", "build", "-o", "target/bin/execllel-darwin-arm64", ".")
-		w := r.Cmd("id:compile-windows", "GOOS=windows", "GOARCH=amd64", "go", "build", "-o", "target/bin/execllel-windows-amd64.exe", ".")
-		execllel.MustWaitAll(l, d, w)
-	}).DependsOn(verify).WithDesc("Cross-compile binaries for Linux, macOS, and Windows in parallel")
+	// 8. Compile subgroup: cross-compilation targets
+	compileLinux := hub.PipeV("linux", func(ctx context.Context, r *execllel.Runner) {
+		r.Cmd("id:compile-linux", "GOOS=linux", "GOARCH=amd64", "go", "build", "-o", "target/bin/execllel-linux-amd64", ".").MustWait()
+	}).DependsOn(verify).WithGroup("compile", "Cross-compilation pipelines").WithDesc("Compile Linux amd64 binary")
 
-	// 11. All: complete build lifecycle
+	compileDarwin := hub.PipeV("darwin", func(ctx context.Context, r *execllel.Runner) {
+		r.Cmd("id:compile-darwin", "GOOS=darwin", "GOARCH=arm64", "go", "build", "-o", "target/bin/execllel-darwin-arm64", ".").MustWait()
+	}).DependsOn(verify).WithGroup("compile", "Cross-compilation pipelines").WithDesc("Compile macOS arm64 binary")
+
+	compileWindows := hub.PipeV("windows", func(ctx context.Context, r *execllel.Runner) {
+		r.Cmd("id:compile-windows", "GOOS=windows", "GOARCH=amd64", "go", "build", "-o", "target/bin/execllel-windows-amd64.exe", ".").MustWait()
+	}).DependsOn(verify).WithGroup("compile", "Cross-compilation pipelines").WithDesc("Compile Windows amd64 binary")
+
+	// Parent compile command: runs all 3 cross-compilation targets in parallel
+	hub.Pipes("compile", compileLinux, compileDarwin, compileWindows).WithDesc("Cross-compile binaries for all platforms in parallel")
+
+	// 9. All: complete build lifecycle (clean -> tidy -> verify -> build)
 	hub.Pipes("all", clean, tidy, build).WithDesc("Execute full build lifecycle (clean, tidy, verify, build)")
 
 	cmd := pipellelcmd.New(hub, pipellelcmd.Options{

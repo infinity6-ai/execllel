@@ -21,6 +21,8 @@ type Pipe struct {
 	hub         *Hub
 	Name        string
 	Description string
+	Group       string
+	GroupDesc   string
 	Run         RunFunc
 	Deps        []string
 }
@@ -72,6 +74,13 @@ func (p *Pipe) DependsOn(deps ...*Pipe) *Pipe {
 // WithDesc sets an optional custom description on the pipeline and returns the pipe for chaining.
 func (p *Pipe) WithDesc(desc string) *Pipe {
 	p.Description = desc
+	return p
+}
+
+// WithGroup assigns the pipeline to a command subgroup with an optional description.
+func (p *Pipe) WithGroup(group, desc string) *Pipe {
+	p.Group = group
+	p.GroupDesc = desc
 	return p
 }
 
