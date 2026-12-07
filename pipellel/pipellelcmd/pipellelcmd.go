@@ -1,7 +1,6 @@
 package pipellelcmd
 
 import (
-	"context"
 	"strings"
 
 	"github.com/infinity6-ai/execllel/execllel"
@@ -57,13 +56,17 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 					colorOpt = &disabled
 				}
 
-				runOpts := execllel.Options{
-					MaxConcurrency: maxProcs,
-					PrefixedOutput: true,
-					Color:          colorOpt,
+				runOpts := pipellel.Options{
+					Target:   targetName,
+					FailFast: failFast,
+					Options: execllel.Options{
+						MaxConcurrency: maxProcs,
+						PrefixedOutput: true,
+						Color:          colorOpt,
+					},
 				}
 
-				return hub.Run(context.Background(), targetName, runOpts, failFast)
+				return hub.Run(cmd.Context(), runOpts)
 			},
 		}
 

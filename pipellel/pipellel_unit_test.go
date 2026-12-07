@@ -51,7 +51,7 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 			return nil
 		}).DependsOn(backend, frontend)
 
-		err := hub.Run(t.Context(), "release", execllel.Options{}, false)
+		err := hub.Run(t.Context(), pipellel.Options{Target: "release"})
 		require.NoError(t, err)
 
 		mu.Lock()
@@ -75,14 +75,14 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 			return nil
 		})
 
-		hub.Pipe("step2", "second step", func(ctx context.Context, r *execllel.Runner) error {
+		p2 := hub.Pipe("step2", "second step", func(ctx context.Context, r *execllel.Runner) error {
 			mu.Lock()
 			order = append(order, "step2")
 			mu.Unlock()
 			return nil
 		}).DependsOnNames("step1")
 
-		err := hub.Run(t.Context(), "step2", execllel.Options{}, false)
+		err := p2.Execute(t.Context())
 		require.NoError(t, err)
 
 		mu.Lock()
@@ -109,7 +109,7 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 			return nil
 		}).DependsOn(p1)
 
-		err := hub.Run(t.Context(), p2.Name, execllel.Options{}, false)
+		err := hub.Run(t.Context(), pipellel.Options{Target: p2.Name})
 		require.NoError(t, err)
 
 		mu.Lock()
@@ -125,7 +125,7 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 			executed = true
 		})
 
-		err := hub.Run(t.Context(), p.Name, execllel.Options{}, false)
+		err := p.Execute(t.Context())
 		require.NoError(t, err)
 		require.True(t, executed)
 	})
@@ -137,15 +137,132 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 			panic(fmt.Errorf("synthetic must error"))
 		})
 
-		err := hub.Run(t.Context(), p.Name, execllel.Options{}, false)
+		err := hub.Run(t.Context(), pipellel.Options{Target: p.Name})
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "synthetic must error")
 	})
 
 	t.Run("Fails if target unknown", func(t *testing.T) {
 		hub := pipellel.NewHub()
-		err := hub.Run(t.Context(), "unknown", execllel.Options{}, false)
+		err := hub.Run(t.Context(), pipellel.Options{Target: "unknown"})
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "unknown pipeline")
+	})
+
+	t.Run("Fails if target is empty in Options", func(t *testing.T) {
+		hub := pipellel.NewHub()
+		err := hub.Run(t.Context(), pipellel.Options{})
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "target pipeline is required in Options")
+	})
+
+	t.Run("Without fail-fast: independent branches finish and running pipe is not stopped", func(t *testing.T) {
+		hub := pipellel.NewHub()
+		var mu sync.Mutex
+		var executed []string
+		record := func(name string) {
+			mu.Lock()
+			executed = append(executed, name)
+			mu.Unlock()
+		}
+
+		clean := hub.PipeV("clean", "root setup", func(ctx context.Context, r *execllel.Runner) {
+			record("clean")
+		})
+
+		// Branch 1: Fails
+		failedBranch := hub.Pipe("failed-pipe", "fails", func(ctx context.Context, r *execllel.Runner) error {
+			record("failed-pipe-started")
+			time.Sleep(10 * time.Millisecond)
+			record("failed-pipe-finished")
+			return fmt.Errorf("intentional failure")
+		}).DependsOn(clean)
+
+		// Dependent on Branch 1: Should NOT run because failedBranch failed
+		dependentOnFailed := hub.PipeV("dependent-pipe", "must not run", func(ctx context.Context, r *execllel.Runner) {
+			record("dependent-pipe")
+		}).DependsOn(failedBranch)
+
+		// Branch 2: Independent of failedBranch! Should start, run, and finish to completion!
+		independentBranch := hub.PipeV("independent-pipe", "should finish", func(ctx context.Context, r *execllel.Runner) {
+			record("independent-pipe-started")
+			time.Sleep(25 * time.Millisecond)
+			record("independent-pipe-finished")
+		}).DependsOn(clean)
+
+		// Target depends on both
+		hub.PipeV("master-target", "target", func(ctx context.Context, r *execllel.Runner) {
+			record("master-target")
+		}).DependsOn(dependentOnFailed, independentBranch)
+
+		err := hub.Run(t.Context(), pipellel.Options{Target: "master-target", FailFast: false})
+		require.Error(t, err)
+
+		mu.Lock()
+		defer mu.Unlock()
+		// Clean ran
+		require.Contains(t, executed, "clean")
+		// Failed pipe ran to its natural finish
+		require.Contains(t, executed, "failed-pipe-started")
+		require.Contains(t, executed, "failed-pipe-finished")
+		// Independent pipe ran to its natural finish
+		require.Contains(t, executed, "independent-pipe-started")
+		require.Contains(t, executed, "independent-pipe-finished")
+		// Dependent pipe never started
+		require.NotContains(t, executed, "dependent-pipe")
+		// Master target never started
+		require.NotContains(t, executed, "master-target")
+	})
+
+	t.Run("With fail-fast: halts unstarted pipes but lets running pipe finish", func(t *testing.T) {
+		hub := pipellel.NewHub()
+		var mu sync.Mutex
+		var executed []string
+		record := func(name string) {
+			mu.Lock()
+			executed = append(executed, name)
+			mu.Unlock()
+		}
+
+		clean := hub.PipeV("clean", "root setup", func(ctx context.Context, r *execllel.Runner) {
+			record("clean")
+		})
+
+		fastFailPipe := hub.Pipe("fast-fail", "fails quickly", func(ctx context.Context, r *execllel.Runner) error {
+			record("fast-fail-started")
+			time.Sleep(5 * time.Millisecond)
+			record("fast-fail-finished")
+			return fmt.Errorf("fast failure")
+		}).DependsOn(clean)
+
+		runningPipe := hub.PipeV("running-pipe", "runs concurrently and finishes", func(ctx context.Context, r *execllel.Runner) {
+			record("running-pipe-started")
+			time.Sleep(20 * time.Millisecond)
+			record("running-pipe-finished")
+		}).DependsOn(clean)
+
+		// Downstream pipe that depends on fastFailPipe
+		queuedPipe := hub.PipeV("queued-pipe", "should not start", func(ctx context.Context, r *execllel.Runner) {
+			record("queued-pipe")
+		}).DependsOn(fastFailPipe)
+
+		hub.PipeV("master", "target", func(ctx context.Context, r *execllel.Runner) {
+			record("master")
+		}).DependsOn(runningPipe, queuedPipe)
+
+		err := hub.Run(t.Context(), pipellel.Options{Target: "master", FailFast: true})
+		require.Error(t, err)
+
+		mu.Lock()
+		defer mu.Unlock()
+		require.Contains(t, executed, "clean")
+		require.Contains(t, executed, "fast-fail-started")
+		require.Contains(t, executed, "fast-fail-finished")
+		// Running pipe started concurrently and was NOT stopped; finished naturally!
+		require.Contains(t, executed, "running-pipe-started")
+		require.Contains(t, executed, "running-pipe-finished")
+		// Downstream unstarted pipes never started
+		require.NotContains(t, executed, "queued-pipe")
+		require.NotContains(t, executed, "master")
 	})
 }
