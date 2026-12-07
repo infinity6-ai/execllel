@@ -180,14 +180,33 @@ func TestUnitExecllel_PrefixedConstructor(t *testing.T) {
 		require.NoError(t, runner.Close())
 
 		require.Contains(t, errBuf.String(), s.wantPrefix)
+		require.Contains(t, errBuf.String(), s.jobID+" * * started")
+		require.Contains(t, errBuf.String(), s.jobID+" * * completed (exit: 0,")
 	}
 
-	t.Run("Prefixed constructor enables capture and defaults to stderr", func(t *testing.T) {
+	t.Run("Prefixed constructor enables capture, lifecycle logs, and defaults to stderr", func(t *testing.T) {
 		check(t, testScenario{
 			jobID:      "test-pref",
 			cmdArgs:    []string{"echo", "prefixed-stream"},
 			wantPrefix: "test-pref 1 - prefixed-stream",
 		})
+	})
+
+	t.Run("SuppressLifecycleLog disables start and completed lines", func(t *testing.T) {
+		var errBuf bytes.Buffer
+		runner := execllel.Prefixed(t.Context(), execllel.Options{
+			Stderr:               &errBuf,
+			SuppressLifecycleLog: true,
+		})
+		defer func() { _ = runner.Close() }()
+
+		job := runner.Cmd("id:suppress-test", sampleCmd(t, "echo", "only-stream")...)
+		require.NoError(t, job.Wait())
+		require.NoError(t, runner.Close())
+
+		require.Contains(t, errBuf.String(), "suppress-test 1 - only-stream")
+		require.NotContains(t, errBuf.String(), "suppress-test * * started")
+		require.NotContains(t, errBuf.String(), "suppress-test * * completed")
 	})
 }
 

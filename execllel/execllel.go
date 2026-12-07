@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync"
 
 	"github.com/infinity6-ai/execllel/capture"
 	"github.com/infinity6-ai/execllel/execpool"
@@ -28,8 +29,12 @@ type Options struct {
 	// Dir specifies the default working directory for all commands.
 	Dir string
 
-	// PrefixedOutput enables concurrent line capturing with [id:1] and [id:2] stream tags.
+	// PrefixedOutput enables concurrent line capturing with [id:1] and [id:2] stream tags,
+	// along with start and completion lifecycle summaries (* * started / * * completed).
 	PrefixedOutput bool
+
+	// SuppressLifecycleLog suppresses * * started and * * completed lifecycle lines in PrefixedOutput mode.
+	SuppressLifecycleLog bool
 
 	// Output is the destination writer for prefixed lines when PrefixedOutput is true (defaults to Stderr, or os.Stderr).
 	Output io.Writer
@@ -47,6 +52,17 @@ type Options struct {
 	AfterProcess func(res *execpool.CommandResult) (ignoreOriginalErr bool, err error)
 }
 
+type syncWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (s *syncWriter) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.w.Write(p)
+}
+
 // Runner orchestrates concurrent process execution with optional line-prefixed output streaming.
 type Runner struct {
 	pool    *execpool.Pool
@@ -56,7 +72,22 @@ type Runner struct {
 // New creates a new Runner with the specified options.
 func New(ctx context.Context, opts Options) *Runner {
 	var cap *capture.Capture
-	if opts.PrefixedOutput {
+	var safeOut *syncWriter
+	logLifecycle := opts.PrefixedOutput && !opts.SuppressLifecycleLog
+
+	var widthMu sync.Mutex
+	maxIDWidth := opts.IDWidth
+
+	getWidth := func(id string) int {
+		widthMu.Lock()
+		defer widthMu.Unlock()
+		if len(id) > maxIDWidth {
+			maxIDWidth = len(id)
+		}
+		return maxIDWidth
+	}
+
+	if opts.PrefixedOutput || logLifecycle {
 		out := opts.Output
 		if out == nil {
 			if opts.Stderr != nil {
@@ -65,11 +96,15 @@ func New(ctx context.Context, opts Options) *Runner {
 				out = os.Stderr
 			}
 		}
-		cap = capture.New(capture.Options{
-			Out:        out,
-			IDWidth:    opts.IDWidth,
-			MaxLineLen: opts.MaxLineLen,
-		})
+		safeOut = &syncWriter{w: out}
+
+		if opts.PrefixedOutput {
+			cap = capture.New(capture.Options{
+				Out:        safeOut,
+				IDWidth:    opts.IDWidth,
+				MaxLineLen: opts.MaxLineLen,
+			})
+		}
 	}
 
 	poolOpts := execpool.Options{
@@ -80,6 +115,14 @@ func New(ctx context.Context, opts Options) *Runner {
 			}
 			if len(opts.Env) > 0 {
 				cmd.Env = append(append([]string{}, opts.Env...), cmd.Env...)
+			}
+
+			if logLifecycle && safeOut != nil {
+				w := getWidth(cmd.ID)
+				if cap != nil {
+					cap.SetIDWidth(w)
+				}
+				fmt.Fprintf(safeOut, "%-*s * * started\n", w, cmd.ID)
 			}
 
 			if cap != nil {
@@ -106,6 +149,27 @@ func New(ctx context.Context, opts Options) *Runner {
 			if cap != nil && res != nil && res.Command != nil {
 				cap.Done(res.Command.ID)
 			}
+			if logLifecycle && safeOut != nil && res != nil && res.Command != nil {
+				id := res.Command.ID
+				w := getWidth(id)
+				statusStr := "unknown"
+				durStr := "unknown"
+				if res.Status != "" {
+					statusStr = string(res.Status)
+				}
+				if res.StartTime != nil && res.EndTime != nil {
+					durStr = res.EndTime.Sub(*res.StartTime).String()
+				}
+				if res.Signal != "" {
+					fmt.Fprintf(safeOut, "%-*s * * %s (signal: %s, duration: %s)\n", w, id, statusStr, res.Signal, durStr)
+				} else {
+					exitStr := "none"
+					if res.ExitCode != nil {
+						exitStr = fmt.Sprintf("%d", *res.ExitCode)
+					}
+					fmt.Fprintf(safeOut, "%-*s * * %s (exit: %s, duration: %s)\n", w, id, statusStr, exitStr, durStr)
+				}
+			}
 			if opts.AfterProcess != nil {
 				return opts.AfterProcess(res)
 			}
@@ -119,7 +183,8 @@ func New(ctx context.Context, opts Options) *Runner {
 	}
 }
 
-// Prefixed creates a new Runner with PrefixedOutput enabled, streaming tagged lines to os.Stderr by default.
+// Prefixed creates a new Runner with PrefixedOutput enabled,
+// streaming tagged lines and start/completion summaries to os.Stderr by default.
 func Prefixed(ctx context.Context, opts Options) *Runner {
 	opts.PrefixedOutput = true
 	return New(ctx, opts)
