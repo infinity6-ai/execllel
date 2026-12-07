@@ -79,7 +79,18 @@ func main() {
 	// Parent compile command: runs all 3 cross-compilation targets in parallel
 	hub.Pipes("compile", compileLinux, compileDarwin, compileWindows).WithDesc("Cross-compile binaries for all platforms in parallel")
 
-	// 9. All: complete build lifecycle (clean -> tidy -> verify -> build)
+	// 9. Release operations
+	releaseGroup := pipellel.NewGroup("release", "Git release operations")
+
+	hub.PipeV("release-exists", func(ctx context.Context, r *execllel.Runner) {
+		r.Cmd("bash", "buildllel/internal/cmds.sh", "release_exists").MustWait()
+	}).WithGroup(releaseGroup).WithCmd("exists").WithDesc("Check if Git release tag already exists")
+
+	hub.PipeV("release", func(ctx context.Context, r *execllel.Runner) {
+		r.Cmd("bash", "buildllel/internal/cmds.sh", "release").MustWait()
+	}).DependsOn(verify).WithDesc("Tag and push Git release after verification")
+
+	// 10. All: complete build lifecycle (clean -> tidy -> verify -> build)
 	hub.Pipes("all", clean, tidy, build).WithDesc("Execute full build lifecycle (clean, tidy, verify, build)")
 
 	cmd := pipellelcmd.New(hub, pipellelcmd.Options{
