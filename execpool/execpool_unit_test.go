@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -1248,6 +1249,45 @@ func TestUnitExecllel_MustWait(t *testing.T) {
 		})
 	})
 }
+
+func TestUnitExecpool_MaxConcurrencyDefaults(t *testing.T) {
+	type testScenario struct {
+		inputConcurrency int
+		wantConcurrency  int
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		pool := execpool.New(t.Context(), execpool.Options{
+			MaxConcurrency: s.inputConcurrency,
+		})
+		defer func() { _ = pool.Close() }()
+
+		require.Equal(t, s.wantConcurrency, pool.MaxConcurrency())
+	}
+
+	t.Run("Default 0 concurrency adopts host GOMAXPROCS", func(t *testing.T) {
+		check(t, testScenario{
+			inputConcurrency: 0,
+			wantConcurrency:  runtime.GOMAXPROCS(0),
+		})
+	})
+
+	t.Run("Explicit positive concurrency is preserved", func(t *testing.T) {
+		check(t, testScenario{
+			inputConcurrency: 5,
+			wantConcurrency:  5,
+		})
+	})
+
+	t.Run("Negative concurrency indicates unlimited", func(t *testing.T) {
+		check(t, testScenario{
+			inputConcurrency: -1,
+			wantConcurrency:  -1,
+		})
+	})
+}
+
 
 
 

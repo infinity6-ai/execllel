@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,7 +16,7 @@ import (
 
 // Options configures the execution pool.
 type Options struct {
-	// MaxConcurrency limits simultaneously running processes (<= 0 means unlimited).
+	// MaxConcurrency limits simultaneously running processes (0 = default based on host CPUs, < 0 means unlimited).
 	MaxConcurrency int `json:"max_concurrency,omitempty"`
 
 	// BeforeProcess is an optional hook invoked before each command executes,
@@ -62,6 +63,10 @@ func New(ctx context.Context, opts Options) *Pool {
 		ctx = context.Background()
 	}
 	execCtx, cancel := context.WithCancel(ctx)
+
+	if opts.MaxConcurrency == 0 {
+		opts.MaxConcurrency = runtime.GOMAXPROCS(0)
+	}
 
 	var sem chan struct{}
 	if opts.MaxConcurrency > 0 {
@@ -190,6 +195,11 @@ func (p *Pool) Push(cmd Command) *Job {
 	go p.runJob(job)
 
 	return job
+}
+
+// MaxConcurrency returns the effective maximum number of concurrent jobs allowed (or <= 0 if unlimited).
+func (p *Pool) MaxConcurrency() int {
+	return p.opts.MaxConcurrency
 }
 
 func (p *Pool) recordError(err error) {

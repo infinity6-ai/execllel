@@ -10,9 +10,7 @@ import (
 // RunBuild executes the build pipeline stages using execllel's Cmd and Must methods.
 // Any failure in a stage immediately panics, which is caught cleanly by execllel.CatchAndExit().
 func RunBuild(ctx context.Context) {
-	runner := execllel.Prefixed(ctx, execllel.Options{
-		MaxConcurrency: 4,
-	})
+	runner := execllel.Prefixed(ctx, execllel.Options{})
 	defer runner.Close()
 
 	// --- Stage 1: Clean build artifacts ---

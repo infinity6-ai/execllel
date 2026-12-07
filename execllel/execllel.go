@@ -14,7 +14,7 @@ import (
 
 // Options configures the high-level Runner.
 type Options struct {
-	// MaxConcurrency limits simultaneously running processes (<= 0 means unlimited).
+	// MaxConcurrency limits simultaneously running processes (0 = default based on host CPUs, < 0 means unlimited).
 	MaxConcurrency int
 
 	// Stdout is the default standard output writer for commands when PrefixedOutput is false.
@@ -258,6 +258,11 @@ func (r *Runner) Results() []*execpool.CommandResult {
 // Pool returns the underlying low-level execpool.Pool.
 func (r *Runner) Pool() *execpool.Pool {
 	return r.pool
+}
+
+// MaxConcurrency returns the effective maximum number of concurrent jobs allowed (or <= 0 if unlimited).
+func (r *Runner) MaxConcurrency() int {
+	return r.pool.MaxConcurrency()
 }
 
 // Capture returns the underlying capture instance, if enabled.
