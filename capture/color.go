@@ -26,11 +26,11 @@ const (
 	// ColorReset resets ANSI styling.
 	ColorReset = "\033[0m"
 
-	// TimestampFormat is the standard date-time format for line prefixes.
-	TimestampFormat = "2006-01-02 15:04:05"
+	// TimestampFormat is the standard ISO 8601 UTC date-time format with millisecond precision.
+	TimestampFormat = "2006-01-02T15:04:05.000Z"
 
-	// ColorTimestamp is the ANSI color code for the timestamp.
-	ColorTimestamp = "\033[90m" // Dim Gray / Bright Black
+	// ColorTimestamp is the ANSI color code for the timestamp (Blue).
+	ColorTimestamp = "\033[34m" // Blue
 
 	// ColorStar is the ANSI color code for the lifecycle marker "*".
 	ColorStar = "\033[33m" // Yellow
@@ -121,9 +121,9 @@ func FormatID(id string, width int, colorize bool) string {
 	return fmt.Sprintf("%s%s%s", color, padded, ColorReset)
 }
 
-// FormatTimestamp returns t formatted with TimestampFormat, optionally wrapped in ColorTimestamp.
+// FormatTimestamp returns t formatted in UTC with TimestampFormat, optionally wrapped in ColorTimestamp.
 func FormatTimestamp(t time.Time, colorize bool) string {
-	ts := t.Format(TimestampFormat)
+	ts := t.UTC().Format(TimestampFormat)
 	if !colorize {
 		return ts
 	}

@@ -364,3 +364,43 @@ func TestUnitCapture_LifecycleLogging(t *testing.T) {
 	})
 }
 
+func TestUnitCapture_Timestamp(t *testing.T) {
+	t.Run("FormatTimestamp formats date and time in UTC with milliseconds and blue color", func(t *testing.T) {
+		tm := time.Date(2025, 12, 7, 9, 32, 22, 123000000, time.UTC)
+		plain := capture.FormatTimestamp(tm, false)
+		require.Equal(t, "2025-12-07T09:32:22.123Z", plain)
+
+		colored := capture.FormatTimestamp(tm, true)
+		require.Equal(t, capture.ColorTimestamp+"2025-12-07T09:32:22.123Z"+capture.ColorReset, colored)
+	})
+
+	t.Run("FormatTimestamp converts non-UTC to UTC", func(t *testing.T) {
+		loc := time.FixedZone("EST", -5*3600)
+		tm := time.Date(2025, 12, 7, 4, 32, 22, 0, loc)
+		plain := capture.FormatTimestamp(tm, false)
+		require.Equal(t, "2025-12-07T09:32:22.000Z", plain)
+	})
+
+	t.Run("Stream lines begin with ISO 8601 UTC timestamp", func(t *testing.T) {
+		var outBuf bytes.Buffer
+		cap := capture.New(capture.Options{
+			Out:   &outBuf,
+			Color: boolPtr(false),
+		})
+		defer func() { _ = cap.Close() }()
+
+		stdout, _, err := cap.Attach("ts-job")
+		require.NoError(t, err)
+
+		_, err = stdout.Write([]byte("message with timestamp\n"))
+		require.NoError(t, err)
+
+		cap.Done("ts-job")
+		require.NoError(t, cap.Close())
+
+		line := outBuf.String()
+		require.Regexp(t, `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z ts-job 1 - message with timestamp`, line)
+	})
+}
+
+

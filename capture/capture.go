@@ -94,12 +94,17 @@ func New(opts Options) *Capture {
 	return c
 }
 
+func (c *Capture) formatTimestamp(t time.Time) string {
+	return FormatTimestamp(t, c.color)
+}
+
 func (c *Capture) drainLoop() {
 	defer c.drainWg.Done()
 	for ev := range c.channel.Channel() {
 		if ev.Type == linewriter.EventLine && ev.Line != nil {
 			sep := FormatSep(ev.Line.Incomplete, c.color)
-			msg := fmt.Sprintf("%s %s %s\n", ev.State, sep, ev.Line.Line)
+			ts := c.formatTimestamp(time.Now())
+			msg := fmt.Sprintf("%s %s %s %s\n", ts, ev.State, sep, ev.Line.Line)
 			_, _ = c.safeOut.Write([]byte(msg))
 		}
 	}
@@ -130,7 +135,8 @@ func (c *Capture) FormatID(id string) string {
 func (c *Capture) Started(id string) {
 	c.SetIDWidth(len(id))
 	tag := c.FormatID(id)
-	msg := fmt.Sprintf("%s %s started\n", tag, FormatStars(c.color))
+	ts := c.formatTimestamp(time.Now())
+	msg := fmt.Sprintf("%s %s %s started\n", ts, tag, FormatStars(c.color))
 	_, _ = c.safeOut.Write([]byte(msg))
 }
 
@@ -138,7 +144,8 @@ func (c *Capture) Started(id string) {
 func (c *Capture) Skipped(id string) {
 	c.SetIDWidth(len(id))
 	tag := c.FormatID(id)
-	msg := fmt.Sprintf("%s %s skipped\n", tag, FormatStars(c.color))
+	ts := c.formatTimestamp(time.Now())
+	msg := fmt.Sprintf("%s %s %s skipped\n", ts, tag, FormatStars(c.color))
 	_, _ = c.safeOut.Write([]byte(msg))
 }
 
@@ -153,6 +160,7 @@ func (c *Capture) Completed(res *execpool.CommandResult) {
 	c.SetIDWidth(len(id))
 	tag := c.FormatID(id)
 	stars := FormatStars(c.color)
+	ts := c.formatTimestamp(time.Now())
 
 	statusStr := "unknown"
 	exitStr := "none"
@@ -167,12 +175,12 @@ func (c *Capture) Completed(res *execpool.CommandResult) {
 
 	var msg string
 	if res.Signal != "" {
-		msg = fmt.Sprintf("%s %s %s (signal: %s, duration: %s)\n", tag, stars, statusStr, res.Signal, durStr)
+		msg = fmt.Sprintf("%s %s %s %s (signal: %s, duration: %s)\n", ts, tag, stars, statusStr, res.Signal, durStr)
 	} else {
 		if res.ExitCode != nil {
 			exitStr = fmt.Sprintf("%d", *res.ExitCode)
 		}
-		msg = fmt.Sprintf("%s %s %s (exit: %s, duration: %s)\n", tag, stars, statusStr, exitStr, durStr)
+		msg = fmt.Sprintf("%s %s %s %s (exit: %s, duration: %s)\n", ts, tag, stars, statusStr, exitStr, durStr)
 	}
 	_, _ = c.safeOut.Write([]byte(msg))
 }
