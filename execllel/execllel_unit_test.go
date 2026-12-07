@@ -1128,5 +1128,40 @@ func TestUnitExecllel_MustWait(t *testing.T) {
 	})
 }
 
+func TestUnitExecllel_CaptureAndExitFacade(t *testing.T) {
+	type testScenario struct {
+		tag  string
+		text string
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		var outBuf bytes.Buffer
+		cap := execllel.NewCapture(execllel.CaptureOptions{
+			Out: &outBuf,
+		})
+		defer func() { _ = cap.Close() }()
+
+		stdout, _, err := cap.Attach(s.tag)
+		require.NoError(t, err)
+
+		_, err = stdout.Write([]byte(s.text + "\n"))
+		require.NoError(t, err)
+
+		cap.Done(s.tag)
+		require.NoError(t, cap.Close())
+
+		require.Contains(t, outBuf.String(), s.tag+" 1 - "+s.text)
+	}
+
+	t.Run("NewCapture works through execllel package", func(t *testing.T) {
+		check(t, testScenario{
+			tag:  "build",
+			text: "compiled",
+		})
+	})
+}
+
+
 
 

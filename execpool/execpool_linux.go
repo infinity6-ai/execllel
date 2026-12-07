@@ -1,6 +1,6 @@
-//go:build darwin || (!linux && !windows)
+//go:build linux
 
-package execllel
+package execpool
 
 import (
 	"fmt"
@@ -11,7 +11,8 @@ import (
 
 func setupSysProcAttr(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		Setpgid: true,
+		Setpgid:   true,
+		Pdeathsig: syscall.SIGKILL,
 	}
 }
 
@@ -53,18 +54,27 @@ func killProcess(pid int, pgid int, osCmd *exec.Cmd) error {
 }
 
 func cancelProcessGroup(osCmd *exec.Cmd) error {
-	if osCmd != nil && osCmd.Process != nil && osCmd.Process.Pid > 0 {
-		if err := syscall.Kill(-osCmd.Process.Pid, syscall.SIGKILL); err != nil && err != syscall.ESRCH {
-			return fmt.Errorf("failed to cancel process group for pid %d: %w", osCmd.Process.Pid, err)
+	if osCmd != nil && osCmd.Process != nil {
+		pgid := getPGID(osCmd.Process.Pid)
+		if pgid > 0 {
+			if err := syscall.Kill(-pgid, syscall.SIGKILL); err == nil || err == syscall.ESRCH {
+				return nil
+			}
 		}
+		return osCmd.Process.Kill()
 	}
 	return nil
 }
 
 func extractSignal(err error) string {
+	if err == nil {
+		return ""
+	}
 	if exitErr, ok := err.(*exec.ExitError); ok {
-		if ws, ok := exitErr.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
-			return ws.Signal().String()
+		if status, ok := exitErr.Sys().(syscall.WaitStatus); ok {
+			if status.Signaled() {
+				return status.Signal().String()
+			}
 		}
 	}
 	return ""

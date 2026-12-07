@@ -1,0 +1,1132 @@
+package execpool_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/infinity6-ai/execllel/execpool"
+	"github.com/stretchr/testify/require"
+)
+
+var (
+	sampleBinOnce sync.Once
+	sampleBinPath string
+	sampleBinErr  error
+)
+
+func getSampleBin(t *testing.T) string {
+	t.Helper()
+	sampleBinOnce.Do(func() {
+		tmpDir, err := os.MkdirTemp("", "execllel-sample-*")
+		if err != nil {
+			sampleBinErr = err
+			return
+		}
+		binPath := filepath.Join(tmpDir, "sample")
+		cmd := exec.Command("go", "build", "-o", binPath, "github.com/infinity6-ai/execllel/sample")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			sampleBinErr = fmt.Errorf("failed to build sample: %s: %w", string(out), err)
+			return
+		}
+		sampleBinPath = binPath
+	})
+	require.NoError(t, sampleBinErr)
+	return sampleBinPath
+}
+
+func sampleCmd(t *testing.T, args ...string) []string {
+	t.Helper()
+	return append([]string{getSampleBin(t)}, args...)
+}
+
+func TestUnitExecllel_PushAndFutureWait(t *testing.T) {
+	type testScenario struct {
+		name       string
+		commands   []execpool.Command
+		wantOutput string
+		wantExit   int
+		wantErr    bool
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		var outBuf bytes.Buffer
+		pool := execpool.New(t.Context(), execpool.Options{
+			BeforeProcess: func(c *execpool.Command) error {
+				c.Stdout = &outBuf
+				return nil
+			},
+		})
+		defer func() { _ = pool.Close() }()
+
+		var lastJob *execpool.Job
+		for _, cmd := range s.commands {
+			lastJob = pool.Push(cmd)
+		}
+
+		err := lastJob.Wait()
+		if s.wantErr {
+			require.Error(t, err)
+		} else {
+			require.NoError(t, err)
+		}
+
+		res, resErr := lastJob.Result()
+		if s.wantErr {
+			require.Error(t, resErr)
+		} else {
+			require.NoError(t, resErr)
+		}
+		require.NotNil(t, res)
+		require.NotNil(t, res.ExitCode)
+		require.Equal(t, s.wantExit, *res.ExitCode)
+		if s.wantOutput != "" {
+			require.Contains(t, outBuf.String(), s.wantOutput)
+		}
+	}
+
+	t.Run("Successful single command execution", func(t *testing.T) {
+		check(t, testScenario{
+			commands: []execpool.Command{
+				{ID: "test-echo", Cmd: sampleCmd(t, "echo", "execllel-rocks")},
+			},
+			wantOutput: "execllel-rocks",
+			wantExit:   0,
+		})
+	})
+
+	t.Run("Command exiting with non-zero returns error and code", func(t *testing.T) {
+		check(t, testScenario{
+			commands: []execpool.Command{
+				{ID: "test-fail", Cmd: sampleCmd(t, "exit", "42")},
+			},
+			wantExit: 42,
+			wantErr:  true,
+		})
+	})
+}
+
+func TestUnitExecllel_DeveloperFlowControl(t *testing.T) {
+	type testScenario struct {
+		step1Output string
+		step2Output string
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		var outBuf1 bytes.Buffer
+		j1 := pool.Push(execpool.Command{
+			ID:     "step1",
+			Cmd:    sampleCmd(t, "echo", s.step1Output),
+			Stdout: &outBuf1,
+		})
+		require.NoError(t, j1.Wait())
+		out1 := strings.TrimSpace(outBuf1.String())
+		require.Equal(t, s.step1Output, out1)
+
+		var outBuf2 bytes.Buffer
+		j2 := pool.Push(execpool.Command{
+			ID:     "step2",
+			Cmd:    sampleCmd(t, "echo", out1+"-"+s.step2Output),
+			Stdout: &outBuf2,
+		})
+		require.NoError(t, j2.Wait())
+		out2 := strings.TrimSpace(outBuf2.String())
+		require.Equal(t, s.step1Output+"-"+s.step2Output, out2)
+	}
+
+	t.Run("Developer controls sequential execution order", func(t *testing.T) {
+		check(t, testScenario{
+			step1Output: "hello",
+			step2Output: "world",
+		})
+	})
+}
+
+func TestUnitExecllel_BatchWaitAll(t *testing.T) {
+	type testScenario struct {
+		failSecond bool
+		wantErr    bool
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		cmd2 := sampleCmd(t, "echo", "second")
+		if s.failSecond {
+			cmd2 = sampleCmd(t, "exit", "1")
+		}
+
+		j1 := pool.Push(execpool.Command{ID: "j1", Cmd: sampleCmd(t, "echo", "first")})
+		j2 := pool.Push(execpool.Command{ID: "j2", Cmd: cmd2})
+		j3 := pool.Push(execpool.Command{ID: "j3", Cmd: sampleCmd(t, "echo", "third")})
+
+		err := execpool.WaitAll(j1, j2, j3)
+		if s.wantErr {
+			require.Error(t, err)
+		} else {
+			require.NoError(t, err)
+			require.Equal(t, execpool.StatusCompleted, j1.Status())
+			require.Equal(t, execpool.StatusCompleted, j2.Status())
+			require.Equal(t, execpool.StatusCompleted, j3.Status())
+		}
+	}
+
+	t.Run("WaitAll succeeds when all jobs succeed", func(t *testing.T) {
+		check(t, testScenario{failSecond: false, wantErr: false})
+	})
+
+	t.Run("WaitAll returns error when any job fails", func(t *testing.T) {
+		check(t, testScenario{failSecond: true, wantErr: true})
+	})
+}
+
+func TestUnitExecllel_BatchStopAllAndKillAll(t *testing.T) {
+	type testScenario struct {
+		useKill bool
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		j1 := pool.Push(execpool.Command{ID: "sleep1", Cmd: sampleCmd(t, "sleep", "10s")})
+		j2 := pool.Push(execpool.Command{ID: "sleep2", Cmd: sampleCmd(t, "sleep", "10s")})
+
+		time.Sleep(50 * time.Millisecond)
+
+		if s.useKill {
+			require.NoError(t, execpool.KillAll(j1, j2))
+			_ = execpool.WaitAll(j1, j2)
+			require.Equal(t, execpool.StatusKilled, j1.Status())
+			require.Equal(t, execpool.StatusKilled, j2.Status())
+		} else {
+			require.NoError(t, execpool.StopAll(j1, j2))
+			_ = execpool.WaitAll(j1, j2)
+			require.Equal(t, execpool.StatusStopped, j1.Status())
+			require.Equal(t, execpool.StatusStopped, j2.Status())
+		}
+	}
+
+	t.Run("StopAll gracefully terminates batch of jobs", func(t *testing.T) {
+		check(t, testScenario{useKill: false})
+	})
+
+	t.Run("KillAll forcefully terminates batch of jobs", func(t *testing.T) {
+		check(t, testScenario{useKill: true})
+	})
+}
+
+func TestUnitExecllel_BeforeProcess(t *testing.T) {
+	type testScenario struct {
+		envKey string
+		envVal string
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		var streamBuf bytes.Buffer
+
+		pool := execpool.New(t.Context(), execpool.Options{
+			BeforeProcess: func(cmd *execpool.Command) error {
+				cmd.Env = append(cmd.Env, s.envKey+"="+s.envVal)
+				cmd.Stdout = &streamBuf
+				return nil
+			},
+		})
+		defer func() { _ = pool.Close() }()
+
+		job := pool.Push(execpool.Command{
+			ID:  "hook-test",
+			Cmd: sampleCmd(t, "env", s.envKey),
+		})
+
+		require.NoError(t, job.Wait())
+		res, resErr := job.Result()
+		require.NoError(t, resErr)
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusCompleted, res.Status)
+
+		require.Contains(t, streamBuf.String(), s.envVal)
+	}
+
+	t.Run("BeforeProcess hook injects environment and streams stdout", func(t *testing.T) {
+		check(t, testScenario{
+			envKey: "TEST_HOOK_ENV",
+			envVal: "hook-works-wonderfully",
+		})
+	})
+}
+
+func TestUnitExecllel_JobStatusString(t *testing.T) {
+	type testScenario struct {
+		status execpool.JobStatus
+		want   string
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		require.Equal(t, s.want, string(s.status))
+		require.Equal(t, s.want, s.status.String())
+	}
+
+	t.Run("StatusPending has correct string value", func(t *testing.T) {
+		check(t, testScenario{status: execpool.StatusPending, want: "pending"})
+	})
+
+	t.Run("StatusRunning has correct string value", func(t *testing.T) {
+		check(t, testScenario{status: execpool.StatusRunning, want: "running"})
+	})
+
+	t.Run("StatusCompleted has correct string value", func(t *testing.T) {
+		check(t, testScenario{status: execpool.StatusCompleted, want: "completed"})
+	})
+
+	t.Run("StatusFailed has correct string value", func(t *testing.T) {
+		check(t, testScenario{status: execpool.StatusFailed, want: "failed"})
+	})
+
+	t.Run("StatusStopped has correct string value", func(t *testing.T) {
+		check(t, testScenario{status: execpool.StatusStopped, want: "stopped"})
+	})
+
+	t.Run("StatusKilled has correct string value", func(t *testing.T) {
+		check(t, testScenario{status: execpool.StatusKilled, want: "killed"})
+	})
+}
+
+func TestUnitExecllel_JobStopAndKill(t *testing.T) {
+	type testScenario struct {
+		useKill bool
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		job := pool.Push(execpool.Command{
+			ID:  "sleep-job",
+			Cmd: sampleCmd(t, "sleep", "10s"),
+		})
+
+		time.Sleep(50 * time.Millisecond)
+		require.Equal(t, execpool.StatusRunning, job.Status())
+
+		var err error
+		if s.useKill {
+			err = job.Kill()
+		} else {
+			err = job.Stop()
+		}
+		require.NoError(t, err)
+
+		_ = job.Wait()
+		if s.useKill {
+			require.Equal(t, execpool.StatusKilled, job.Status())
+		} else {
+			require.Equal(t, execpool.StatusStopped, job.Status())
+		}
+	}
+
+	t.Run("Stop gracefully terminates long running process", func(t *testing.T) {
+		check(t, testScenario{useKill: false})
+	})
+
+	t.Run("Kill forcefully terminates long running process", func(t *testing.T) {
+		check(t, testScenario{useKill: true})
+	})
+}
+
+func TestUnitExecllel_ManagerStopKillClose(t *testing.T) {
+	type testScenario struct {
+		action string
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		pool := execpool.New(t.Context(), execpool.Options{})
+
+		j1 := pool.Push(execpool.Command{
+			ID:  "sleep-1",
+			Cmd: sampleCmd(t, "sleep", "10s"),
+		})
+		j2 := pool.Push(execpool.Command{
+			ID:  "sleep-2",
+			Cmd: sampleCmd(t, "sleep", "10s"),
+		})
+
+		time.Sleep(50 * time.Millisecond)
+
+		switch s.action {
+		case "stop":
+			require.NoError(t, pool.Stop())
+			_ = pool.Wait()
+			require.Equal(t, execpool.StatusStopped, j1.Status())
+			require.Equal(t, execpool.StatusStopped, j2.Status())
+		case "kill":
+			require.NoError(t, pool.Kill())
+			_ = pool.Wait()
+			require.Equal(t, execpool.StatusKilled, j1.Status())
+			require.Equal(t, execpool.StatusKilled, j2.Status())
+		case "close":
+			require.NoError(t, pool.Close())
+			require.Equal(t, execpool.StatusKilled, j1.Status())
+			require.Equal(t, execpool.StatusKilled, j2.Status())
+		}
+	}
+
+	t.Run("Stop terminates all active jobs", func(t *testing.T) {
+		check(t, testScenario{action: "stop"})
+	})
+
+	t.Run("Kill terminates all active jobs immediately", func(t *testing.T) {
+		check(t, testScenario{action: "kill"})
+	})
+
+	t.Run("Close kills and waits for all jobs", func(t *testing.T) {
+		check(t, testScenario{action: "close"})
+	})
+}
+
+func TestUnitExecllel_CommandResultJSON(t *testing.T) {
+	type testScenario struct {
+		result   execpool.CommandResult
+		contains []string
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		data, err := json.Marshal(s.result)
+		require.NoError(t, err)
+		str := string(data)
+		for _, substr := range s.contains {
+			require.Contains(t, str, substr)
+		}
+	}
+
+	t.Run("Serializes with snake_case keys", func(t *testing.T) {
+		exitCode := 0
+		now := time.Now()
+		check(t, testScenario{
+			result: execpool.CommandResult{
+				Command: &execpool.Command{
+					ID:  "cmd-1",
+					Cmd: sampleCmd(t, "echo", "ok"),
+				},
+				Status:     execpool.StatusCompleted,
+				ExitCode:   &exitCode,
+				ErrMessage: "simulated error",
+				StartTime:  &now,
+				EndTime:    &now,
+			},
+			contains: []string{
+				`"command":`,
+				`"id":"cmd-1"`,
+				`"status":"completed"`,
+				`"exit_code":0`,
+				`"err_message":"simulated error"`,
+				`"start_time":`,
+				`"end_time":`,
+			},
+		})
+	})
+}
+
+func TestUnitExecllel_ResultAnytime(t *testing.T) {
+	type testScenario struct {
+		cmd execpool.Command
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		job := pool.Push(s.cmd)
+
+		// 1. Result() is immediately safe to call before/during execution
+		initialRes, initialErr := job.Result()
+		require.NoError(t, initialErr)
+		require.NotNil(t, initialRes)
+		require.NotNil(t, initialRes.Command)
+		require.Equal(t, s.cmd.ID, initialRes.Command.ID)
+
+		// 2. Wait for completion
+		require.NoError(t, job.Wait())
+
+		// 3. Result() after completion contains terminal metadata
+		finalRes, finalErr := job.Result()
+		require.NoError(t, finalErr)
+		require.NotNil(t, finalRes)
+		require.Equal(t, execpool.StatusCompleted, finalRes.Status)
+		require.NotNil(t, finalRes.ExitCode)
+		require.Equal(t, 0, *finalRes.ExitCode)
+		require.NotNil(t, finalRes.StartTime)
+		require.NotNil(t, finalRes.EndTime)
+		require.True(t, finalRes.EndTime.Sub(*finalRes.StartTime) >= 0)
+	}
+
+	t.Run("Result is valid and safe at any point in lifecycle", func(t *testing.T) {
+		check(t, testScenario{
+			cmd: execpool.Command{
+				ID:  "test-anytime",
+				Cmd: sampleCmd(t, "echo", "anytime"),
+			},
+		})
+	})
+}
+
+func TestUnitExecllel_AfterProcess(t *testing.T) {
+	type testScenario struct {
+		cmd        execpool.Command
+		wantStatus execpool.JobStatus
+		wantExit   int
+		wantErr    bool
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+
+		var (
+			mu           sync.Mutex
+			called       bool
+			capturedCmd  *execpool.Command
+			capturedRes  *execpool.CommandResult
+			hookFinished bool
+		)
+
+		pool := execpool.New(t.Context(), execpool.Options{
+			AfterProcess: func(res *execpool.CommandResult) (bool, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				called = true
+				capturedCmd = res.Command
+				capturedRes = res
+				hookFinished = true
+				return false, nil
+			},
+		})
+		defer func() { _ = pool.Close() }()
+
+		job := pool.Push(s.cmd)
+		err := job.Wait()
+		if s.wantErr {
+			require.Error(t, err)
+		} else {
+			require.NoError(t, err)
+		}
+
+		mu.Lock()
+		defer mu.Unlock()
+		require.True(t, called, "AfterProcess should have been called")
+		require.True(t, hookFinished, "AfterProcess hook should have finished before Wait returned")
+		require.NotNil(t, capturedCmd)
+		require.NotNil(t, capturedRes)
+		require.Equal(t, s.cmd.ID, capturedCmd.ID)
+		require.Equal(t, s.wantStatus, capturedRes.Status)
+		if capturedRes.ExitCode != nil {
+			require.Equal(t, s.wantExit, *capturedRes.ExitCode)
+		}
+	}
+
+	t.Run("Invokes AfterProcess on successful command completion", func(t *testing.T) {
+		check(t, testScenario{
+			cmd: execpool.Command{
+				ID:  "after-success",
+				Cmd: sampleCmd(t, "echo", "success-hook"),
+			},
+			wantStatus: execpool.StatusCompleted,
+			wantExit:   0,
+			wantErr:    false,
+		})
+	})
+
+	t.Run("Invokes AfterProcess on non-zero exit code failure", func(t *testing.T) {
+		check(t, testScenario{
+			cmd: execpool.Command{
+				ID:  "after-fail",
+				Cmd: sampleCmd(t, "exit", "7"),
+			},
+			wantStatus: execpool.StatusFailed,
+			wantExit:   7,
+			wantErr:    true,
+		})
+	})
+
+	t.Run("Invokes AfterProcess on empty command validation failure", func(t *testing.T) {
+		check(t, testScenario{
+			cmd: execpool.Command{
+				ID:  "after-empty",
+				Cmd: []string{},
+			},
+			wantStatus: execpool.StatusFailed,
+			wantErr:    true,
+		})
+	})
+
+	t.Run("Invokes AfterProcess on binary start failure", func(t *testing.T) {
+		check(t, testScenario{
+			cmd: execpool.Command{
+				ID:  "after-start-fail",
+				Cmd: []string{"/nonexistent/binary/path/that/cannot/exist"},
+			},
+			wantStatus: execpool.StatusFailed,
+			wantExit:   -1,
+			wantErr:    true,
+		})
+	})
+}
+
+func TestUnitExecllel_ProcessLifecycleHooksOrder(t *testing.T) {
+	type testScenario struct {
+		cmd execpool.Command
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+
+		var (
+			mu     sync.Mutex
+			events []string
+			outBuf bytes.Buffer
+		)
+
+		pool := execpool.New(t.Context(), execpool.Options{
+			BeforeProcess: func(c *execpool.Command) error {
+				mu.Lock()
+				defer mu.Unlock()
+				events = append(events, "before:"+c.ID)
+				c.Stdout = &outBuf
+				return nil
+			},
+			AfterProcess: func(res *execpool.CommandResult) (bool, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				events = append(events, "after:"+res.Command.ID)
+				return false, nil
+			},
+		})
+		defer func() { _ = pool.Close() }()
+
+		job := pool.Push(s.cmd)
+		require.NoError(t, job.Wait())
+
+		mu.Lock()
+		defer mu.Unlock()
+		require.Equal(t, []string{"before:" + s.cmd.ID, "after:" + s.cmd.ID}, events)
+		require.Contains(t, outBuf.String(), "lifecycle-test")
+	}
+
+	t.Run("Lifecycle hooks are called in order around process execution", func(t *testing.T) {
+		check(t, testScenario{
+			cmd: execpool.Command{
+				ID:  "lifecycle-1",
+				Cmd: sampleCmd(t, "echo", "lifecycle-test"),
+			},
+		})
+	})
+}
+
+func TestUnitExecllel_BeforeProcessError(t *testing.T) {
+	type testScenario struct {
+		hookErr     error
+		ignoreError bool
+		wantPoolErr bool
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+
+		var (
+			mu          sync.Mutex
+			afterCalled bool
+			afterStatus execpool.JobStatus
+		)
+
+		pool := execpool.New(t.Context(), execpool.Options{
+			BeforeProcess: func(cmd *execpool.Command) error {
+				return s.hookErr
+			},
+			AfterProcess: func(res *execpool.CommandResult) (bool, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				afterCalled = true
+				afterStatus = res.Status
+				return s.ignoreError, nil
+			},
+		})
+		defer func() { _ = pool.Close() }()
+
+		job := pool.Push(execpool.Command{
+			ID:  "before-err-test",
+			Cmd: sampleCmd(t, "echo", "should-not-run"),
+		})
+
+		waitErr := job.Wait()
+		require.Error(t, waitErr)
+		require.Contains(t, waitErr.Error(), "before process hook failed")
+		require.Contains(t, waitErr.Error(), s.hookErr.Error())
+
+		res, resErr := job.Result()
+		require.Error(t, resErr)
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusFailed, res.Status)
+		require.Nil(t, res.ExitCode, "process should not have been executed")
+
+		poolErr := pool.Wait()
+		if s.wantPoolErr {
+			require.Error(t, poolErr)
+		} else {
+			require.NoError(t, poolErr)
+		}
+
+		mu.Lock()
+		defer mu.Unlock()
+		require.True(t, afterCalled, "AfterProcess should be called after BeforeProcess fails")
+		require.Equal(t, execpool.StatusFailed, afterStatus)
+	}
+
+	t.Run("BeforeProcess error aborts execution and marks job as failed", func(t *testing.T) {
+		check(t, testScenario{
+			hookErr:     fmt.Errorf("simulated setup failure"),
+			ignoreError: false,
+			wantPoolErr: true,
+		})
+	})
+
+	t.Run("BeforeProcess error with IgnoreError does not fail pool", func(t *testing.T) {
+		check(t, testScenario{
+			hookErr:     fmt.Errorf("ignorable setup failure"),
+			ignoreError: true,
+			wantPoolErr: false,
+		})
+	})
+}
+
+func TestUnitExecllel_AfterProcessError(t *testing.T) {
+	type testScenario struct {
+		hookErr     error
+		ignoreError bool
+		wantPoolErr bool
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+
+		pool := execpool.New(t.Context(), execpool.Options{
+			AfterProcess: func(res *execpool.CommandResult) (bool, error) {
+				return s.ignoreError, s.hookErr
+			},
+		})
+		defer func() { _ = pool.Close() }()
+
+		job := pool.Push(execpool.Command{
+			ID:  "after-err-test",
+			Cmd: sampleCmd(t, "echo", "executed-ok"),
+		})
+
+		waitErr := job.Wait()
+		require.Error(t, waitErr)
+		require.Contains(t, waitErr.Error(), "after process hook failed")
+		require.Contains(t, waitErr.Error(), s.hookErr.Error())
+
+		res, resErr := job.Result()
+		require.Error(t, resErr)
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusFailed, res.Status)
+		require.NotNil(t, res.ExitCode)
+		require.Equal(t, 0, *res.ExitCode, "original process exited successfully")
+
+		poolErr := pool.Wait()
+		if s.wantPoolErr {
+			require.Error(t, poolErr)
+		} else {
+			require.NoError(t, poolErr)
+		}
+	}
+
+	t.Run("AfterProcess error overrides successful command to failed", func(t *testing.T) {
+		check(t, testScenario{
+			hookErr:     fmt.Errorf("simulated cleanup failure"),
+			ignoreError: false,
+			wantPoolErr: true,
+		})
+	})
+
+	t.Run("AfterProcess error with ignoreOriginalErr=true still fails pool with hook error", func(t *testing.T) {
+		check(t, testScenario{
+			hookErr:     fmt.Errorf("cleanup failure"),
+			ignoreError: true,
+			wantPoolErr: true,
+		})
+	})
+}
+
+func TestUnitExecllel_AfterProcessIgnoreAndJoinError(t *testing.T) {
+	t.Run("AfterProcess returns ignoreError=true to suppress command failure in pool", func(t *testing.T) {
+		pool := execpool.New(t.Context(), execpool.Options{
+			AfterProcess: func(res *execpool.CommandResult) (bool, error) {
+				if res.ExitCode != nil && *res.ExitCode == 7 {
+					return true, nil
+				}
+				return false, nil
+			},
+		})
+		defer func() { _ = pool.Close() }()
+
+		job := pool.Push(execpool.Command{
+			ID:  "exit-7",
+			Cmd: sampleCmd(t, "exit", "7"),
+		})
+
+		require.Error(t, job.Wait())
+		require.NoError(t, pool.Wait())
+	})
+
+	t.Run("AfterProcess returns ignoreOriginalErr=true with new error replaces original error and fails pool", func(t *testing.T) {
+		pool := execpool.New(t.Context(), execpool.Options{
+			AfterProcess: func(res *execpool.CommandResult) (bool, error) {
+				return true, fmt.Errorf("custom replacement error")
+			},
+		})
+		defer func() { _ = pool.Close() }()
+
+		job := pool.Push(execpool.Command{
+			ID:  "exit-replace",
+			Cmd: sampleCmd(t, "exit", "3"),
+		})
+
+		waitErr := job.Wait()
+		require.Error(t, waitErr)
+		require.Contains(t, waitErr.Error(), "custom replacement error")
+		require.NotContains(t, waitErr.Error(), "exited with code 3")
+
+		poolErr := pool.Wait()
+		require.Error(t, poolErr)
+		require.Contains(t, poolErr.Error(), "custom replacement error")
+		require.NotContains(t, poolErr.Error(), "exited with code 3")
+	})
+
+	t.Run("AfterProcess returns ignoreError=false with error joining process and hook errors", func(t *testing.T) {
+		pool := execpool.New(t.Context(), execpool.Options{
+			AfterProcess: func(res *execpool.CommandResult) (bool, error) {
+				return false, fmt.Errorf("cleanup failed")
+			},
+		})
+		defer func() { _ = pool.Close() }()
+
+		job := pool.Push(execpool.Command{
+			ID:  "exit-join",
+			Cmd: sampleCmd(t, "exit", "5"),
+		})
+
+		waitErr := job.Wait()
+		require.Error(t, waitErr)
+		require.Contains(t, waitErr.Error(), "exited with code 5")
+		require.Contains(t, waitErr.Error(), "cleanup failed")
+
+		poolErr := pool.Wait()
+		require.Error(t, poolErr)
+		require.Contains(t, poolErr.Error(), "exited with code 5")
+		require.Contains(t, poolErr.Error(), "cleanup failed")
+	})
+}
+
+func TestUnitExecllel_CommandTimeoutProcessGroup(t *testing.T) {
+	t.Run("Command timeout terminates process group promptly", func(t *testing.T) {
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		start := time.Now()
+		job := pool.Push(execpool.Command{
+			ID:      "timeout-test",
+			Cmd:     sampleCmd(t, "sleep", "10s"),
+			Timeout: 200 * time.Millisecond,
+		})
+
+		waitErr := job.Wait()
+		elapsed := time.Since(start)
+
+		require.Error(t, waitErr)
+		require.Less(t, elapsed, 3*time.Second, "process group should be terminated by timeout promptly")
+
+		res, resErr := job.Result()
+		require.Error(t, resErr)
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusFailed, res.Status)
+	})
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func TestUnitExecllel_JobSignal(t *testing.T) {
+	t.Run("Signal forwards OS signal to running command", func(t *testing.T) {
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		var outBuf syncBuffer
+		job := pool.Push(execpool.Command{
+			ID:     "trap-job",
+			Cmd:    sampleCmd(t, "trap"),
+			Stdout: &outBuf,
+		})
+
+		require.Eventually(t, func() bool {
+			return strings.Contains(outBuf.String(), "ready")
+		}, 2*time.Second, 20*time.Millisecond)
+
+		require.NoError(t, job.Signal(os.Interrupt))
+
+		require.NoError(t, job.Wait())
+		require.Contains(t, outBuf.String(), "caught signal: interrupt")
+	})
+}
+
+func TestUnitExecllel_CancelPendingJobConcurrentlyStopped(t *testing.T) {
+	t.Run("Does not leak WaitGroup when pending job is stopped before context cancel", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		pool := execpool.New(ctx, execpool.Options{
+			MaxConcurrency: 1,
+		})
+
+		// Job 1 occupies the single concurrency slot
+		job1 := pool.Push(execpool.Command{
+			ID:  "occupier",
+			Cmd: sampleCmd(t, "sleep", "1s"),
+		})
+
+		// Job 2 is queued and waiting for concurrency slot
+		job2 := pool.Push(execpool.Command{
+			ID:  "waiting-job",
+			Cmd: sampleCmd(t, "echo", "never"),
+		})
+
+		// Stop job2 while it is pending
+		require.NoError(t, job2.Stop())
+		require.Equal(t, execpool.StatusStopped, job2.Status())
+
+		// Cancel context while job2's runJob is waiting for concurrency slot
+		cancel()
+
+		// Stop job1 so pool can exit
+		_ = job1.Stop()
+
+		// Wait must unblock cleanly and not deadlock/hang
+		done := make(chan struct{})
+		go func() {
+			_ = pool.Wait()
+			close(done)
+		}()
+
+		select {
+		case <-done:
+			// Passed!
+		case <-time.After(2 * time.Second):
+			t.Fatal("pool.Wait() deadlocked due to leaked WaitGroup in cancelPendingJob")
+		}
+	})
+}
+
+func TestUnitExecllel_CmdAndPushCmd(t *testing.T) {
+	type testScenario struct {
+		binary      string
+		args        []string
+		wantName    string
+		wantCmd     []string
+		wantSuccess bool
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		cmd := execpool.Cmd(s.binary, s.args...)
+		require.Equal(t, s.wantName, cmd.Name)
+		require.Equal(t, s.wantCmd, cmd.Cmd)
+
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		job := pool.PushCmd(s.binary, s.args...)
+		err := job.Wait()
+		if s.wantSuccess {
+			require.NoError(t, err)
+			require.Equal(t, execpool.StatusCompleted, job.Status())
+		} else {
+			require.Error(t, err)
+			require.Equal(t, execpool.StatusFailed, job.Status())
+		}
+	}
+
+	t.Run("Command with executable and arguments", func(t *testing.T) {
+		check(t, testScenario{
+			binary:      getSampleBin(t),
+			args:        []string{"echo", "pushcmd-works"},
+			wantName:    getSampleBin(t),
+			wantCmd:     []string{getSampleBin(t), "echo", "pushcmd-works"},
+			wantSuccess: true,
+		})
+	})
+
+	t.Run("Empty command fails validation", func(t *testing.T) {
+		check(t, testScenario{
+			binary:      "",
+			args:        nil,
+			wantName:    "",
+			wantCmd:     nil,
+			wantSuccess: false,
+		})
+	})
+}
+
+func TestUnitJob_MustWait(t *testing.T) {
+	type testScenario struct {
+		cmd         execpool.Command
+		wantPanic   bool
+		panicSubstr string
+		wantStatus  execpool.JobStatus
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		job := pool.Push(s.cmd)
+
+		if s.wantPanic {
+			var caught any
+			require.Panics(t, func() {
+				defer func() {
+					if r := recover(); r != nil {
+						caught = r
+						panic(r)
+					}
+				}()
+				_ = job.MustWait()
+			})
+			err, ok := caught.(error)
+			require.True(t, ok)
+			require.Contains(t, err.Error(), s.panicSubstr)
+			return
+		}
+
+		res := job.MustWait()
+		require.NotNil(t, res)
+		require.Equal(t, s.wantStatus, res.Status)
+	}
+
+	t.Run("Successful job returns result without panic", func(t *testing.T) {
+		check(t, testScenario{
+			cmd:        execpool.Cmd(getSampleBin(t), "echo", "ok"),
+			wantPanic:  false,
+			wantStatus: execpool.StatusCompleted,
+		})
+	})
+
+	t.Run("Failing job panics with error", func(t *testing.T) {
+		check(t, testScenario{
+			cmd:         execpool.Cmd(getSampleBin(t), "exit", "7"),
+			wantPanic:   true,
+			panicSubstr: "exited with code 7",
+		})
+	})
+}
+
+func TestUnitExecllel_MustWait(t *testing.T) {
+	type testScenario struct {
+		commands    []execpool.Command
+		wantPanic   bool
+		panicSubstr string
+		wantCount   int
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		for _, cmd := range s.commands {
+			pool.Push(cmd)
+		}
+
+		if s.wantPanic {
+			var caught any
+			require.Panics(t, func() {
+				defer func() {
+					if r := recover(); r != nil {
+						caught = r
+						panic(r)
+					}
+				}()
+				_ = pool.MustWait()
+			})
+			err, ok := caught.(error)
+			require.True(t, ok)
+			require.Contains(t, err.Error(), s.panicSubstr)
+			return
+		}
+
+		results := pool.MustWait()
+		require.Len(t, results, s.wantCount)
+		for _, res := range results {
+			require.Equal(t, execpool.StatusCompleted, res.Status)
+		}
+	}
+
+	t.Run("All successful commands return results", func(t *testing.T) {
+		check(t, testScenario{
+			commands: []execpool.Command{
+				execpool.Cmd(getSampleBin(t), "echo", "first"),
+				execpool.Cmd(getSampleBin(t), "echo", "second"),
+			},
+			wantPanic: false,
+			wantCount: 2,
+		})
+	})
+
+	t.Run("Any failing command causes pool MustWait to panic", func(t *testing.T) {
+		check(t, testScenario{
+			commands: []execpool.Command{
+				execpool.Cmd(getSampleBin(t), "echo", "ok"),
+				execpool.Cmd(getSampleBin(t), "exit", "5"),
+			},
+			wantPanic:   true,
+			panicSubstr: "exited with code 5",
+		})
+	})
+}
+
+
+

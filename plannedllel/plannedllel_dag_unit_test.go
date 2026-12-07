@@ -3,7 +3,7 @@ package plannedllel_test
 import (
 	"testing"
 
-	"github.com/infinity6-ai/execllel/execllel"
+	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/plannedllel"
 	"github.com/stretchr/testify/require"
 )
@@ -45,9 +45,9 @@ func TestUnitPlannedllelDAG_ResolveDependencies(t *testing.T) {
 	t.Run("Default sequential chaining when dependencies are omitted", func(t *testing.T) {
 		check(t, testScenario{
 			commands: []plannedllel.Command{
-				{Command: execllel.Command{ID: "step1", Cmd: []string{"echo", "1"}}},
-				{Command: execllel.Command{ID: "step2", Cmd: []string{"echo", "2"}}},
-				{Command: execllel.Command{ID: "step3", Cmd: []string{"echo", "3"}}},
+				{Command: execpool.Command{ID: "step1", Cmd: []string{"echo", "1"}}},
+				{Command: execpool.Command{ID: "step2", Cmd: []string{"echo", "2"}}},
+				{Command: execpool.Command{ID: "step3", Cmd: []string{"echo", "3"}}},
 			},
 			wantRoots: []string{"step1"},
 			wantNodeDeps: map[string][]string{
@@ -66,13 +66,13 @@ func TestUnitPlannedllelDAG_ResolveDependencies(t *testing.T) {
 	t.Run("Independent roots with dash marker run concurrently from start", func(t *testing.T) {
 		check(t, testScenario{
 			commands: []plannedllel.Command{
-				{Command: execllel.Command{ID: "lint", Cmd: []string{"echo", "lint"}}},
+				{Command: execpool.Command{ID: "lint", Cmd: []string{"echo", "lint"}}},
 				{
-					Command:      execllel.Command{ID: "unit", Cmd: []string{"echo", "unit"}},
+					Command:      execpool.Command{ID: "unit", Cmd: []string{"echo", "unit"}},
 					Dependencies: []string{"-"},
 				},
 				{
-					Command:      execllel.Command{ID: "web", Cmd: []string{"echo", "web"}},
+					Command:      execpool.Command{ID: "web", Cmd: []string{"echo", "web"}},
 					Dependencies: []string{"-"},
 				},
 			},
@@ -93,9 +93,9 @@ func TestUnitPlannedllelDAG_ResolveDependencies(t *testing.T) {
 	t.Run("Empty slice is treated as independent root", func(t *testing.T) {
 		check(t, testScenario{
 			commands: []plannedllel.Command{
-				{Command: execllel.Command{ID: "a", Cmd: []string{"echo", "a"}}},
+				{Command: execpool.Command{ID: "a", Cmd: []string{"echo", "a"}}},
 				{
-					Command:      execllel.Command{ID: "b", Cmd: []string{"echo", "b"}},
+					Command:      execpool.Command{ID: "b", Cmd: []string{"echo", "b"}},
 					Dependencies: []string{},
 				},
 			},
@@ -110,9 +110,9 @@ func TestUnitPlannedllelDAG_ResolveDependencies(t *testing.T) {
 	t.Run("Auto assigns deterministic IDs when omitted and chains defaults", func(t *testing.T) {
 		check(t, testScenario{
 			commands: []plannedllel.Command{
-				{Command: execllel.Command{Cmd: []string{"echo", "first"}}},
-				{Command: execllel.Command{Cmd: []string{"echo", "second"}}},
-				{Command: execllel.Command{Cmd: []string{"echo", "third"}}},
+				{Command: execpool.Command{Cmd: []string{"echo", "first"}}},
+				{Command: execpool.Command{Cmd: []string{"echo", "second"}}},
+				{Command: execpool.Command{Cmd: []string{"echo", "third"}}},
 			},
 			wantRoots: []string{"0"},
 			wantNodeDeps: map[string][]string{
@@ -131,14 +131,14 @@ func TestUnitPlannedllelDAG_ResolveDependencies(t *testing.T) {
 	t.Run("Diamond fork-join graph resolves all edges properly", func(t *testing.T) {
 		check(t, testScenario{
 			commands: []plannedllel.Command{
-				{Command: execllel.Command{ID: "setup", Cmd: []string{"echo", "setup"}}},
-				{Command: execllel.Command{ID: "build-fe", Cmd: []string{"echo", "fe"}}},
+				{Command: execpool.Command{ID: "setup", Cmd: []string{"echo", "setup"}}},
+				{Command: execpool.Command{ID: "build-fe", Cmd: []string{"echo", "fe"}}},
 				{
-					Command:      execllel.Command{ID: "build-be", Cmd: []string{"echo", "be"}},
+					Command:      execpool.Command{ID: "build-be", Cmd: []string{"echo", "be"}},
 					Dependencies: []string{"setup"},
 				},
 				{
-					Command:      execllel.Command{ID: "deploy", Cmd: []string{"echo", "deploy"}},
+					Command:      execpool.Command{ID: "deploy", Cmd: []string{"echo", "deploy"}},
 					Dependencies: []string{"build-fe", "build-be"},
 				},
 			},
@@ -190,8 +190,8 @@ func TestUnitPlannedllelDAG_ValidationErrors(t *testing.T) {
 	t.Run("Rejects duplicate command IDs", func(t *testing.T) {
 		check(t, testScenario{
 			commands: []plannedllel.Command{
-				{Command: execllel.Command{ID: "dup-id", Cmd: []string{"echo", "1"}}},
-				{Command: execllel.Command{ID: "dup-id", Cmd: []string{"echo", "2"}}},
+				{Command: execpool.Command{ID: "dup-id", Cmd: []string{"echo", "1"}}},
+				{Command: execpool.Command{ID: "dup-id", Cmd: []string{"echo", "2"}}},
 			},
 			wantErrIs:   plannedllel.ErrDuplicateCommandID,
 			errContains: "dup-id",
@@ -202,7 +202,7 @@ func TestUnitPlannedllelDAG_ValidationErrors(t *testing.T) {
 		check(t, testScenario{
 			commands: []plannedllel.Command{
 				{
-					Command:      execllel.Command{ID: "task1", Cmd: []string{"echo", "1"}},
+					Command:      execpool.Command{ID: "task1", Cmd: []string{"echo", "1"}},
 					Dependencies: []string{"nonexistent-dep"},
 				},
 			},
@@ -215,7 +215,7 @@ func TestUnitPlannedllelDAG_ValidationErrors(t *testing.T) {
 		check(t, testScenario{
 			commands: []plannedllel.Command{
 				{
-					Command:      execllel.Command{ID: "self-loop", Cmd: []string{"echo", "1"}},
+					Command:      execpool.Command{ID: "self-loop", Cmd: []string{"echo", "1"}},
 					Dependencies: []string{"self-loop"},
 				},
 			},
@@ -228,11 +228,11 @@ func TestUnitPlannedllelDAG_ValidationErrors(t *testing.T) {
 		check(t, testScenario{
 			commands: []plannedllel.Command{
 				{
-					Command:      execllel.Command{ID: "nodeA", Cmd: []string{"echo", "A"}},
+					Command:      execpool.Command{ID: "nodeA", Cmd: []string{"echo", "A"}},
 					Dependencies: []string{"nodeB"},
 				},
 				{
-					Command:      execllel.Command{ID: "nodeB", Cmd: []string{"echo", "B"}},
+					Command:      execpool.Command{ID: "nodeB", Cmd: []string{"echo", "B"}},
 					Dependencies: []string{"nodeA"},
 				},
 			},
@@ -245,15 +245,15 @@ func TestUnitPlannedllelDAG_ValidationErrors(t *testing.T) {
 		check(t, testScenario{
 			commands: []plannedllel.Command{
 				{
-					Command:      execllel.Command{ID: "c1", Cmd: []string{"echo", "1"}},
+					Command:      execpool.Command{ID: "c1", Cmd: []string{"echo", "1"}},
 					Dependencies: []string{"c3"},
 				},
 				{
-					Command:      execllel.Command{ID: "c2", Cmd: []string{"echo", "2"}},
+					Command:      execpool.Command{ID: "c2", Cmd: []string{"echo", "2"}},
 					Dependencies: []string{"c1"},
 				},
 				{
-					Command:      execllel.Command{ID: "c3", Cmd: []string{"echo", "3"}},
+					Command:      execpool.Command{ID: "c3", Cmd: []string{"echo", "3"}},
 					Dependencies: []string{"c2"},
 				},
 			},

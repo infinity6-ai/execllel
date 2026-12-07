@@ -1,4 +1,4 @@
-package execllel
+package execpool
 
 import (
 	"context"
@@ -53,7 +53,7 @@ type CommandResult struct {
 type Job struct {
 	id     string
 	cmd    Command
-	pool   *Execllel
+	pool   *Pool
 	status JobStatus
 	mu     sync.RWMutex
 
@@ -66,7 +66,7 @@ type Job struct {
 	cancelCmd context.CancelFunc
 }
 
-func newJob(id string, cmd Command, pool *Execllel) *Job {
+func newJob(id string, cmd Command, pool *Pool) *Job {
 	j := &Job{
 		id:       id,
 		cmd:      cmd,
@@ -171,11 +171,7 @@ func (j *Job) Kill() error {
 		if j.osCmd != nil && j.osCmd.Process != nil {
 			pid = j.osCmd.Process.Pid
 		}
-		err := killProcess(pid, j.pgid, j.osCmd)
-		if j.cancelCmd != nil {
-			j.cancelCmd()
-		}
-		if err != nil {
+		if err := killProcess(pid, j.pgid, j.osCmd); err != nil {
 			return fmt.Errorf("failed to kill job %s: %w", j.id, err)
 		}
 		return nil
@@ -185,18 +181,20 @@ func (j *Job) Kill() error {
 	}
 }
 
-// Signal sends an arbitrary OS signal to the running job's process group.
+// Signal sends an OS signal to the job's process group.
 func (j *Job) Signal(sig os.Signal) error {
-	j.mu.Lock()
-	defer j.mu.Unlock()
+	j.mu.RLock()
+	defer j.mu.RUnlock()
 
 	if j.status != StatusRunning {
-		return nil
+		return fmt.Errorf("job %s is not running (status: %s)", j.id, j.status)
 	}
+
 	var pid int
 	if j.osCmd != nil && j.osCmd.Process != nil {
 		pid = j.osCmd.Process.Pid
 	}
+
 	if err := signalProcess(pid, j.pgid, j.osCmd, sig); err != nil {
 		return fmt.Errorf("failed to send signal %s to job %s: %w", sig, j.id, err)
 	}
@@ -235,3 +233,4 @@ func KillAll(jobs ...*Job) error {
 	}
 	return firstErr
 }
+

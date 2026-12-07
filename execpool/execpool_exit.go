@@ -1,4 +1,4 @@
-package execllel
+package execpool
 
 import (
 	"errors"
@@ -24,7 +24,7 @@ var (
 // Usage:
 //
 //	func main() {
-//	    defer execllel.CatchAndExit()
+//	    defer execpool.CatchAndExit()
 //	    ...
 //	}
 func CatchAndExit() {

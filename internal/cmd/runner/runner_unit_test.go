@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/infinity6-ai/execllel/execllel"
+	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/internal/cmd/runner"
 	"github.com/infinity6-ai/execllel/plannedllel"
 	"github.com/spf13/cobra"
@@ -74,7 +74,7 @@ func TestUnitRunner_ExecutePlan(t *testing.T) {
 			plan: plannedllel.Plan{
 				Commands: []plannedllel.Command{
 					{
-						Command:      execllel.Command{ID: "cmd-1", Cmd: []string{"echo", "ok"}},
+						Command:      execpool.Command{ID: "cmd-1", Cmd: []string{"echo", "ok"}},
 						Dependencies: []string{},
 					},
 				},
@@ -93,7 +93,7 @@ func TestUnitRunner_ExecutePlan(t *testing.T) {
 			plan: plannedllel.Plan{
 				Commands: []plannedllel.Command{
 					{
-						Command:      execllel.Command{ID: "disk-1", Cmd: []string{"echo", "disk"}},
+						Command:      execpool.Command{ID: "disk-1", Cmd: []string{"echo", "disk"}},
 						Dependencies: []string{},
 					},
 				},
@@ -112,7 +112,7 @@ func TestUnitRunner_ExecutePlan(t *testing.T) {
 			plan: plannedllel.Plan{
 				Commands: []plannedllel.Command{
 					{
-						Command:      execllel.Command{ID: "c1", Cmd: []string{"echo", "hello"}},
+						Command:      execpool.Command{ID: "c1", Cmd: []string{"echo", "hello"}},
 						Dependencies: []string{},
 					},
 				},

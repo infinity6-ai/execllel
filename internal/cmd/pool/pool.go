@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/infinity6-ai/execllel/execllel"
+	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/internal/cmd/runner"
 	"github.com/infinity6-ai/execllel/plannedllel"
 	"github.com/spf13/cobra"
@@ -105,7 +105,7 @@ func NewCommand(ctx context.Context) *cobra.Command {
 				id := strconv.Itoa(i + 1)
 				cmdArgs := BuildCommandArgs(templateCmd, placeholder, line)
 
-				c := execllel.Command{
+				c := execpool.Command{
 					ID:      id,
 					Cmd:     cmdArgs,
 					Dir:     flags.baseDir,

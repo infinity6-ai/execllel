@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/infinity6-ai/execllel/execllel"
+	"github.com/infinity6-ai/execllel/execpool"
 )
 
 // ErrSkip can be returned by BeforeProcess to cleanly skip command execution without treating it as an error.
 var ErrSkip = errors.New("skip command")
 
-// Command pairs an execllel.Command with its DAG execution dependencies and error handling policy.
+// Command pairs an execpool.Command with its DAG execution dependencies and error handling policy.
 type Command struct {
-	Command      execllel.Command `json:"command"`
+	Command      execpool.Command `json:"command"`
 	Dependencies []string         `json:"dependencies,omitempty"`
 	IgnoreError  bool             `json:"ignore_error,omitempty"`
 }
@@ -37,7 +37,7 @@ type Plan struct {
 type Result struct {
 	Command   *Command                `json:"command"`
 	IsSkipped bool                    `json:"is_skipped"`
-	Result    *execllel.CommandResult `json:"result,omitempty"`
+	Result    *execpool.CommandResult `json:"result,omitempty"`
 }
 
 // Run executes the plan to completion, blocking until all tasks finish or are cancelled.
@@ -71,7 +71,7 @@ func Run(ctx context.Context, plan *Plan) error {
 		}
 	}
 
-	pool := execllel.New(ctx, execllel.Options{
+	pool := execpool.New(ctx, execpool.Options{
 		MaxConcurrency: plan.MaxConcurrency,
 	})
 	defer func() { _ = pool.Close() }()
@@ -125,7 +125,7 @@ func Run(ctx context.Context, plan *Plan) error {
 
 					if depRes.IsSkipped {
 						depFailed = true
-					} else if depRes.Result != nil && depRes.Result.Status != execllel.StatusCompleted && !isIgnored {
+					} else if depRes.Result != nil && depRes.Result.Status != execpool.StatusCompleted && !isIgnored {
 						depFailed = true
 					}
 				}
@@ -158,9 +158,9 @@ func Run(ctx context.Context, plan *Plan) error {
 
 					hookErr := fmt.Errorf("before process hook failed for command %s: %w", n.ID, beforeErr)
 					res.IsSkipped = false
-					res.Result = &execllel.CommandResult{
+					res.Result = &execpool.CommandResult{
 						Command:    &n.Command.Command,
-						Status:     execllel.StatusFailed,
+						Status:     execpool.StatusFailed,
 						ErrMessage: hookErr.Error(),
 					}
 
@@ -187,7 +187,7 @@ func Run(ctx context.Context, plan *Plan) error {
 				}
 			}
 
-			// Step 4: Dispatch command to underlying execllel execution pool
+			// Step 4: Dispatch command to underlying execpool execution pool
 			job := pool.Push(n.Command.Command)
 			waitErr := job.Wait()
 			cmdRes, _ := job.Result()
@@ -201,7 +201,7 @@ func Run(ctx context.Context, plan *Plan) error {
 				ignoreOrig, afterErr = plan.AfterProcess(res)
 				if afterErr != nil {
 					hookErr := fmt.Errorf("after process hook failed for command %s: %w", n.ID, afterErr)
-					res.Result.Status = execllel.StatusFailed
+					res.Result.Status = execpool.StatusFailed
 					if waitErr != nil && !ignoreOrig {
 						waitErr = fmt.Errorf("%w; %w", waitErr, hookErr)
 					} else {

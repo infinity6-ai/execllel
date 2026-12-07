@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/infinity6-ai/execllel/execllel"
+	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/plannedllel"
 	"github.com/stretchr/testify/require"
 )
@@ -93,17 +93,17 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 					return nil
 				},
 				Commands: []plannedllel.Command{
-					{Command: execllel.Command{ID: "c1", Cmd: sampleCmd(t, "echo", "step1")}},
-					{Command: execllel.Command{ID: "c2", Cmd: sampleCmd(t, "echo", "step2")}},
+					{Command: execpool.Command{ID: "c1", Cmd: sampleCmd(t, "echo", "step1")}},
+					{Command: execpool.Command{ID: "c2", Cmd: sampleCmd(t, "echo", "step2")}},
 				},
 			},
 			wantErr: false,
 			verify: func(t *testing.T, plan *plannedllel.Plan) {
 				require.Len(t, plan.Results, 2)
 				require.False(t, plan.Results[0].IsSkipped)
-				require.Equal(t, execllel.StatusCompleted, plan.Results[0].Result.Status)
+				require.Equal(t, execpool.StatusCompleted, plan.Results[0].Result.Status)
 				require.False(t, plan.Results[1].IsSkipped)
-				require.Equal(t, execllel.StatusCompleted, plan.Results[1].Result.Status)
+				require.Equal(t, execpool.StatusCompleted, plan.Results[1].Result.Status)
 				require.Contains(t, outputBuf.String(), "step1")
 				require.Contains(t, outputBuf.String(), "step2")
 			},
@@ -115,14 +115,14 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 			plan: plannedllel.Plan{
 				MaxConcurrency: 4,
 				Commands: []plannedllel.Command{
-					{Command: execllel.Command{ID: "setup", Cmd: sampleCmd(t, "echo", "setup")}},
-					{Command: execllel.Command{ID: "fe", Cmd: sampleCmd(t, "echo", "fe")}},
+					{Command: execpool.Command{ID: "setup", Cmd: sampleCmd(t, "echo", "setup")}},
+					{Command: execpool.Command{ID: "fe", Cmd: sampleCmd(t, "echo", "fe")}},
 					{
-						Command:      execllel.Command{ID: "be", Cmd: sampleCmd(t, "echo", "be")},
+						Command:      execpool.Command{ID: "be", Cmd: sampleCmd(t, "echo", "be")},
 						Dependencies: []string{"setup"},
 					},
 					{
-						Command:      execllel.Command{ID: "deploy", Cmd: sampleCmd(t, "echo", "deploy")},
+						Command:      execpool.Command{ID: "deploy", Cmd: sampleCmd(t, "echo", "deploy")},
 						Dependencies: []string{"fe", "be"},
 					},
 				},
@@ -132,7 +132,7 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 				require.Len(t, plan.Results, 4)
 				for _, res := range plan.Results {
 					require.False(t, res.IsSkipped)
-					require.Equal(t, execllel.StatusCompleted, res.Result.Status)
+					require.Equal(t, execpool.StatusCompleted, res.Result.Status)
 				}
 			},
 		})
@@ -142,10 +142,10 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 		check(t, testScenario{
 			plan: plannedllel.Plan{
 				Commands: []plannedllel.Command{
-					{Command: execllel.Command{ID: "failing-step", Cmd: sampleCmd(t, "exit", "42")}},
-					{Command: execllel.Command{ID: "dependent-step", Cmd: sampleCmd(t, "echo", "should-skip")}},
+					{Command: execpool.Command{ID: "failing-step", Cmd: sampleCmd(t, "exit", "42")}},
+					{Command: execpool.Command{ID: "dependent-step", Cmd: sampleCmd(t, "echo", "should-skip")}},
 					{
-						Command:      execllel.Command{ID: "independent-step", Cmd: sampleCmd(t, "echo", "independent")},
+						Command:      execpool.Command{ID: "independent-step", Cmd: sampleCmd(t, "echo", "independent")},
 						Dependencies: []string{"-"},
 					},
 				},
@@ -157,7 +157,7 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 
 				// failing-step ran and failed
 				require.False(t, plan.Results[0].IsSkipped)
-				require.Equal(t, execllel.StatusFailed, plan.Results[0].Result.Status)
+				require.Equal(t, execpool.StatusFailed, plan.Results[0].Result.Status)
 				require.Equal(t, 42, *plan.Results[0].Result.ExitCode)
 
 				// dependent-step was skipped
@@ -166,7 +166,7 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 
 				// independent-step ran concurrently and completed
 				require.False(t, plan.Results[2].IsSkipped)
-				require.Equal(t, execllel.StatusCompleted, plan.Results[2].Result.Status)
+				require.Equal(t, execpool.StatusCompleted, plan.Results[2].Result.Status)
 			},
 		})
 	})
@@ -176,11 +176,11 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 			plan: plannedllel.Plan{
 				Commands: []plannedllel.Command{
 					{
-						Command:     execllel.Command{ID: "opt-step", Cmd: sampleCmd(t, "exit", "1")},
+						Command:     execpool.Command{ID: "opt-step", Cmd: sampleCmd(t, "exit", "1")},
 						IgnoreError: true, // Non-fatal step
 					},
 					{
-						Command: execllel.Command{ID: "next-step", Cmd: sampleCmd(t, "echo", "runs-anyway")},
+						Command: execpool.Command{ID: "next-step", Cmd: sampleCmd(t, "echo", "runs-anyway")},
 					},
 				},
 			},
@@ -188,10 +188,10 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 			verify: func(t *testing.T, plan *plannedllel.Plan) {
 				require.Len(t, plan.Results, 2)
 				require.False(t, plan.Results[0].IsSkipped)
-				require.Equal(t, execllel.StatusFailed, plan.Results[0].Result.Status)
+				require.Equal(t, execpool.StatusFailed, plan.Results[0].Result.Status)
 
 				require.False(t, plan.Results[1].IsSkipped)
-				require.Equal(t, execllel.StatusCompleted, plan.Results[1].Result.Status)
+				require.Equal(t, execpool.StatusCompleted, plan.Results[1].Result.Status)
 			},
 		})
 	})
@@ -206,15 +206,15 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 					return false, nil
 				},
 				Commands: []plannedllel.Command{
-					{Command: execllel.Command{ID: "grep-sim", Cmd: sampleCmd(t, "exit", "1")}},
-					{Command: execllel.Command{ID: "consumer", Cmd: sampleCmd(t, "echo", "consumer-ran")}},
+					{Command: execpool.Command{ID: "grep-sim", Cmd: sampleCmd(t, "exit", "1")}},
+					{Command: execpool.Command{ID: "consumer", Cmd: sampleCmd(t, "echo", "consumer-ran")}},
 				},
 			},
 			wantErr: false,
 			verify: func(t *testing.T, plan *plannedllel.Plan) {
 				require.Len(t, plan.Results, 2)
 				require.False(t, plan.Results[1].IsSkipped)
-				require.Equal(t, execllel.StatusCompleted, plan.Results[1].Result.Status)
+				require.Equal(t, execpool.StatusCompleted, plan.Results[1].Result.Status)
 			},
 		})
 	})
@@ -229,8 +229,8 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 					return nil
 				},
 				Commands: []plannedllel.Command{
-					{Command: execllel.Command{ID: "bad-setup", Cmd: sampleCmd(t, "echo", "never")}},
-					{Command: execllel.Command{ID: "downstream", Cmd: sampleCmd(t, "echo", "never")}},
+					{Command: execpool.Command{ID: "bad-setup", Cmd: sampleCmd(t, "echo", "never")}},
+					{Command: execpool.Command{ID: "downstream", Cmd: sampleCmd(t, "echo", "never")}},
 				},
 			},
 			wantErr:     true,
@@ -238,7 +238,7 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 			verify: func(t *testing.T, plan *plannedllel.Plan) {
 				require.Len(t, plan.Results, 2)
 				require.False(t, plan.Results[0].IsSkipped)
-				require.Equal(t, execllel.StatusFailed, plan.Results[0].Result.Status)
+				require.Equal(t, execpool.StatusFailed, plan.Results[0].Result.Status)
 				require.Contains(t, plan.Results[0].Result.ErrMessage, "credential lookup failure")
 
 				require.True(t, plan.Results[1].IsSkipped)
@@ -256,7 +256,7 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 					return nil
 				},
 				Commands: []plannedllel.Command{
-					{Command: execllel.Command{ID: "env-test", Cmd: sampleCmd(t, "env", "PLANNED_TEST_ENV")}},
+					{Command: execpool.Command{ID: "env-test", Cmd: sampleCmd(t, "env", "PLANNED_TEST_ENV")}},
 				},
 			},
 			wantErr: false,
@@ -276,9 +276,9 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 					return nil
 				},
 				Commands: []plannedllel.Command{
-					{Command: execllel.Command{ID: "run-me", Cmd: sampleCmd(t, "echo", "executed")}},
+					{Command: execpool.Command{ID: "run-me", Cmd: sampleCmd(t, "echo", "executed")}},
 					{
-						Command:      execllel.Command{ID: "skip-me", Cmd: sampleCmd(t, "echo", "never")},
+						Command:      execpool.Command{ID: "skip-me", Cmd: sampleCmd(t, "echo", "never")},
 						Dependencies: []string{"-"},
 					},
 				},
@@ -287,7 +287,7 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 			verify: func(t *testing.T, plan *plannedllel.Plan) {
 				require.Len(t, plan.Results, 2)
 				require.False(t, plan.Results[0].IsSkipped)
-				require.Equal(t, execllel.StatusCompleted, plan.Results[0].Result.Status)
+				require.Equal(t, execpool.StatusCompleted, plan.Results[0].Result.Status)
 
 				require.True(t, plan.Results[1].IsSkipped)
 				require.Nil(t, plan.Results[1].Result)
@@ -311,7 +311,7 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 					return nil
 				},
 				AfterProcess: func(res *plannedllel.Result) (bool, error) {
-					if res.Result != nil && res.Result.Status != execllel.StatusCompleted && !res.Command.IgnoreError {
+					if res.Result != nil && res.Result.Status != execpool.StatusCompleted && !res.Command.IgnoreError {
 						fastFailMu.Lock()
 						fastFailed = true
 						fastFailMu.Unlock()
@@ -319,13 +319,13 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 					return false, nil
 				},
 				Commands: []plannedllel.Command{
-					{Command: execllel.Command{ID: "f1", Cmd: sampleCmd(t, "exit", "1")}},
+					{Command: execpool.Command{ID: "f1", Cmd: sampleCmd(t, "exit", "1")}},
 					{
-						Command:      execllel.Command{ID: "running-sibling", Cmd: sampleCmd(t, "sleep", "150ms")},
+						Command:      execpool.Command{ID: "running-sibling", Cmd: sampleCmd(t, "sleep", "150ms")},
 						Dependencies: []string{"-"},
 					},
 					{
-						Command:      execllel.Command{ID: "unstarted-task", Cmd: sampleCmd(t, "echo", "never")},
+						Command:      execpool.Command{ID: "unstarted-task", Cmd: sampleCmd(t, "echo", "never")},
 						Dependencies: []string{"running-sibling"},
 					},
 				},
@@ -335,10 +335,10 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 				require.Len(t, plan.Results, 3)
 
 				require.False(t, plan.Results[0].IsSkipped)
-				require.Equal(t, execllel.StatusFailed, plan.Results[0].Result.Status)
+				require.Equal(t, execpool.StatusFailed, plan.Results[0].Result.Status)
 
 				require.False(t, plan.Results[1].IsSkipped)
-				require.Equal(t, execllel.StatusCompleted, plan.Results[1].Result.Status)
+				require.Equal(t, execpool.StatusCompleted, plan.Results[1].Result.Status)
 
 				require.True(t, plan.Results[2].IsSkipped)
 				require.Nil(t, plan.Results[2].Result)
@@ -383,7 +383,7 @@ func TestUnitPlannedllel_MustRun(t *testing.T) {
 		check(t, testScenario{
 			plan: &plannedllel.Plan{
 				Commands: []plannedllel.Command{
-					{Command: execllel.Command{ID: "echo", Cmd: sampleCmd(t, "echo", "ok")}},
+					{Command: execpool.Command{ID: "echo", Cmd: sampleCmd(t, "echo", "ok")}},
 				},
 			},
 			wantPanic: false,
@@ -394,7 +394,7 @@ func TestUnitPlannedllel_MustRun(t *testing.T) {
 		check(t, testScenario{
 			plan: &plannedllel.Plan{
 				Commands: []plannedllel.Command{
-					{Command: execllel.Command{ID: "fail", Cmd: sampleCmd(t, "exit", "3")}},
+					{Command: execpool.Command{ID: "fail", Cmd: sampleCmd(t, "exit", "3")}},
 				},
 			},
 			wantPanic:   true,

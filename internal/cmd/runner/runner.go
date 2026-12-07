@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/infinity6-ai/execllel/execllel"
-	"github.com/infinity6-ai/execllel/internal/linewriter"
+	"github.com/infinity6-ai/execllel/capture"
+	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/plannedllel"
 	"github.com/spf13/cobra"
 )
@@ -63,11 +63,6 @@ func ExecutePlan(ctx context.Context, cmd *cobra.Command, plan *plannedllel.Plan
 		fmt.Fprintf(safeErrWriter, format, args...)
 	}
 
-	var lineChannel *linewriter.LineWriterChannel[string]
-	var lineWg sync.WaitGroup
-	cmdWriters := make(map[string][]*linewriter.LineWriter)
-	var cmdWritersMu sync.Mutex
-
 	maxIDLen := 0
 	if flags.WithCapturePrefix || flags.Verbose {
 		for i := range plan.Commands {
@@ -82,21 +77,14 @@ func ExecutePlan(ctx context.Context, cmd *cobra.Command, plan *plannedllel.Plan
 		}
 	}
 
+	var cap *capture.Capture
 	if flags.WithCapturePrefix {
-		lineChannel = linewriter.New[string](1024)
-		lineWg.Add(1)
-		go func() {
-			defer lineWg.Done()
-			for ev := range lineChannel.Channel() {
-				if ev.Type == linewriter.EventLine && ev.Line != nil {
-					sep := "-"
-					if ev.Line.Incomplete {
-						sep = "+"
-					}
-					printErrLine("%s %s %s\n", ev.State, sep, ev.Line.Line)
-				}
-			}
-		}()
+		cap = capture.New(capture.Options{
+			Out:        safeErrWriter,
+			MaxLineLen: flags.CaptureMaxLine,
+			IDWidth:    maxIDLen,
+		})
+		defer func() { _ = cap.Close() }()
 	}
 
 	origBefore := plan.BeforeProcess
@@ -120,27 +108,10 @@ func ExecutePlan(ctx context.Context, cmd *cobra.Command, plan *plannedllel.Plan
 			printErrLine("%-*s * * started\n", maxIDLen, c.Command.ID)
 		}
 
-		if flags.WithCapturePrefix {
-			var maxArgs []int
-			if flags.CaptureMaxLine > 0 {
-				maxArgs = []int{flags.CaptureMaxLine}
+		if flags.WithCapturePrefix && cap != nil {
+			if err := cap.AttachCommand(&c.Command); err != nil {
+				return fmt.Errorf("failed to attach capture: %w", err)
 			}
-
-			stdoutWriter, err := lineChannel.NewWriter(fmt.Sprintf("%-*s 1", maxIDLen, c.Command.ID), maxArgs...)
-			if err != nil {
-				return fmt.Errorf("failed to create stdout line writer: %w", err)
-			}
-			stderrWriter, err := lineChannel.NewWriter(fmt.Sprintf("%-*s 2", maxIDLen, c.Command.ID), maxArgs...)
-			if err != nil {
-				return fmt.Errorf("failed to create stderr line writer: %w", err)
-			}
-
-			cmdWritersMu.Lock()
-			cmdWriters[c.Command.ID] = []*linewriter.LineWriter{stdoutWriter, stderrWriter}
-			cmdWritersMu.Unlock()
-
-			c.Command.Stdout = stdoutWriter
-			c.Command.Stderr = stderrWriter
 		} else {
 			c.Command.Stdout = safeOutWriter
 			c.Command.Stderr = safeErrWriter
@@ -156,21 +127,14 @@ func ExecutePlan(ctx context.Context, cmd *cobra.Command, plan *plannedllel.Plan
 			origIgnore, origErr = origAfter(res)
 		}
 
-		if flags.FastFail && res.Result != nil && res.Result.Status != execllel.StatusCompleted && res.Command != nil && !res.Command.IgnoreError && !origIgnore {
+		if flags.FastFail && res.Result != nil && res.Result.Status != execpool.StatusCompleted && res.Command != nil && !res.Command.IgnoreError && !origIgnore {
 			fastFailMu.Lock()
 			fastFailed = true
 			fastFailMu.Unlock()
 		}
 
-		if flags.WithCapturePrefix && res.Command != nil {
-			cmdWritersMu.Lock()
-			writers := cmdWriters[res.Command.Command.ID]
-			delete(cmdWriters, res.Command.Command.ID)
-			cmdWritersMu.Unlock()
-
-			for _, w := range writers {
-				_ = w.Close()
-			}
+		if flags.WithCapturePrefix && cap != nil && res.Command != nil {
+			cap.Done(res.Command.Command.ID)
 		}
 
 		if flags.Verbose && res.Command != nil {
@@ -204,9 +168,8 @@ func ExecutePlan(ctx context.Context, cmd *cobra.Command, plan *plannedllel.Plan
 
 	waitErr := plannedllel.Run(ctx, plan)
 
-	if flags.WithCapturePrefix {
-		_ = lineChannel.Close()
-		lineWg.Wait()
+	if flags.WithCapturePrefix && cap != nil {
+		_ = cap.Close()
 	}
 
 	if flags.Results != "" {

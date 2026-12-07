@@ -1,0 +1,195 @@
+package capture
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"sync"
+
+	"github.com/infinity6-ai/execllel/execpool"
+	"github.com/infinity6-ai/execllel/internal/linewriter"
+)
+
+// Options configures line capturing and prefixed streaming.
+type Options struct {
+	// Out is the destination writer for prefixed lines (defaults to os.Stderr).
+	Out io.Writer
+
+	// MaxLineLen specifies the maximum byte size of a line before chunking (0 = default 64KB).
+	MaxLineLen int
+
+	// ChannelSize configures the buffer size of the underlying line channel (0 = default 1024).
+	ChannelSize int
+
+	// IDWidth specifies the column width for padding IDs to align columns.
+	IDWidth int
+}
+
+type safeWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (s *safeWriter) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.w.Write(p)
+}
+
+// Capture manages concurrent line prefixing for multiple command streams.
+type Capture struct {
+	opts       Options
+	safeOut    io.Writer
+	channel    *linewriter.LineWriterChannel[string]
+	drainWg    sync.WaitGroup
+	idWidth    int
+	maxLineLen int
+
+	mu      sync.Mutex
+	writers map[string][]*linewriter.LineWriter
+	closed  bool
+}
+
+// New creates a new running Capture instance with the provided options.
+func New(opts Options) *Capture {
+	out := opts.Out
+	if out == nil {
+		out = os.Stderr
+	}
+
+	chanSize := opts.ChannelSize
+	if chanSize <= 0 {
+		chanSize = 1024
+	}
+
+	c := &Capture{
+		opts:       opts,
+		safeOut:    &safeWriter{w: out},
+		channel:    linewriter.New[string](chanSize),
+		idWidth:    opts.IDWidth,
+		maxLineLen: opts.MaxLineLen,
+		writers:    make(map[string][]*linewriter.LineWriter),
+	}
+
+	c.drainWg.Add(1)
+	go c.drainLoop()
+
+	return c
+}
+
+func (c *Capture) drainLoop() {
+	defer c.drainWg.Done()
+	for ev := range c.channel.Channel() {
+		if ev.Type == linewriter.EventLine && ev.Line != nil {
+			sep := "-"
+			if ev.Line.Incomplete {
+				sep = "+"
+			}
+			msg := fmt.Sprintf("%s %s %s\n", ev.State, sep, ev.Line.Line)
+			_, _ = c.safeOut.Write([]byte(msg))
+		}
+	}
+}
+
+// SetIDWidth updates the column width for aligning IDs.
+func (c *Capture) SetIDWidth(width int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if width > c.idWidth {
+		c.idWidth = width
+	}
+}
+
+// Attach creates and returns prefixed stdout and stderr line writers for the given command ID.
+func (c *Capture) Attach(id string) (stdout io.Writer, stderr io.Writer, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.closed {
+		return nil, nil, fmt.Errorf("capture is closed: cannot attach id %s", id)
+	}
+
+	var maxArgs []int
+	if c.maxLineLen > 0 {
+		maxArgs = []int{c.maxLineLen}
+	}
+
+	width := c.idWidth
+	if len(id) > width {
+		width = len(id)
+	}
+
+	outTag := fmt.Sprintf("%-*s 1", width, id)
+	errTag := fmt.Sprintf("%-*s 2", width, id)
+
+	outWriter, err := c.channel.NewWriter(outTag, maxArgs...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to create stdout line writer for %s: %w", id, err)
+	}
+
+	errWriter, err := c.channel.NewWriter(errTag, maxArgs...)
+	if err != nil {
+		_ = outWriter.Close()
+		return nil, nil, fmt.Errorf("failed to create stderr line writer for %s: %w", id, err)
+	}
+
+	c.writers[id] = []*linewriter.LineWriter{outWriter, errWriter}
+	return outWriter, errWriter, nil
+}
+
+// AttachCommand configures the given execpool.Command to stream prefixed lines through Capture.
+func (c *Capture) AttachCommand(cmd *execpool.Command) error {
+	stdout, stderr, err := c.Attach(cmd.ID)
+	if err != nil {
+		return fmt.Errorf("failed to attach command %s to capture: %w", cmd.ID, err)
+	}
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	return nil
+}
+
+// Done closes the line writers for the given command ID, ensuring all buffered output is flushed.
+func (c *Capture) Done(id string) {
+	c.mu.Lock()
+	writers := c.writers[id]
+	delete(c.writers, id)
+	c.mu.Unlock()
+
+	for _, w := range writers {
+		_ = w.Close()
+	}
+}
+
+// DoneCommand flushes and closes streams for the completed command result.
+// Suitable for direct use as an AfterProcess hook.
+func (c *Capture) DoneCommand(res *execpool.CommandResult) (bool, error) {
+	if res != nil && res.Command != nil {
+		c.Done(res.Command.ID)
+	}
+	return false, nil
+}
+
+// Close flushes all active writers, closes the underlying channel, and waits for all output to be written.
+func (c *Capture) Close() error {
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return nil
+	}
+	c.closed = true
+
+	// Flush and close all active writers
+	for id, writers := range c.writers {
+		delete(c.writers, id)
+		for _, w := range writers {
+			_ = w.Close()
+		}
+	}
+	c.mu.Unlock()
+
+	if err := c.channel.Close(); err != nil {
+		return fmt.Errorf("failed to close capture channel: %w", err)
+	}
+	c.drainWg.Wait()
+	return nil
+}
