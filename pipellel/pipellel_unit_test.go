@@ -62,6 +62,33 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 		require.Equal(t, 1, executed["release"])
 	})
 
+	t.Run("DependsOn accepts direct *Pipe references", func(t *testing.T) {
+		hub := pipellel.NewHub()
+		var order []string
+		var mu sync.Mutex
+
+		p1 := hub.Pipe("step1", "first step", func(ctx context.Context, r *execllel.Runner) error {
+			mu.Lock()
+			order = append(order, "step1")
+			mu.Unlock()
+			return nil
+		})
+
+		p2 := hub.Pipe("step2", "second step", func(ctx context.Context, r *execllel.Runner) error {
+			mu.Lock()
+			order = append(order, "step2")
+			mu.Unlock()
+			return nil
+		}).DependsOn(p1)
+
+		err := hub.Run(t.Context(), p2.Name, execllel.Options{}, false)
+		require.NoError(t, err)
+
+		mu.Lock()
+		defer mu.Unlock()
+		require.Equal(t, []string{"step1", "step2"}, order)
+	})
+
 	t.Run("Fails if target unknown", func(t *testing.T) {
 		hub := pipellel.NewHub()
 		err := hub.Run(t.Context(), "unknown", execllel.Options{}, false)

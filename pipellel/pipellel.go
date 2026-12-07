@@ -19,9 +19,32 @@ type Node struct {
 	Deps        []string
 }
 
+// Pipe is an alias for Node representing a pipeline target in the DAG.
+type Pipe = Node
+
+// Pipeline is an alias for Node representing a pipeline target in the DAG.
+type Pipeline = Node
+
 // DependsOn adds prerequisite dependencies to the node.
-func (n *Node) DependsOn(deps ...string) *Node {
-	n.Deps = append(n.Deps, deps...)
+// Arguments can be direct *Node references, string pipeline names, or fmt.Stringer.
+func (n *Node) DependsOn(deps ...any) *Node {
+	for _, dep := range deps {
+		switch v := dep.(type) {
+		case *Node:
+			if v != nil && v.Name != "" {
+				n.Deps = append(n.Deps, v.Name)
+			}
+		case string:
+			if v != "" {
+				n.Deps = append(n.Deps, v)
+			}
+		case fmt.Stringer:
+			s := v.String()
+			if s != "" {
+				n.Deps = append(n.Deps, s)
+			}
+		}
+	}
 	return n
 }
 
@@ -36,6 +59,11 @@ func NewHub() *Hub {
 	return &Hub{
 		nodes: make(map[string]*Node),
 	}
+}
+
+// Pipe registers a new pipeline node in the DAG (convenient alias for Pipeline).
+func (h *Hub) Pipe(name, desc string, run RunFunc) *Node {
+	return h.Pipeline(name, desc, run)
 }
 
 // Pipeline registers a new node in the DAG.
