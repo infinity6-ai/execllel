@@ -960,4 +960,173 @@ func TestUnitExecllel_CancelPendingJobConcurrentlyStopped(t *testing.T) {
 	})
 }
 
+func TestUnitExecllel_CmdAndPushCmd(t *testing.T) {
+	type testScenario struct {
+		binary      string
+		args        []string
+		wantName    string
+		wantCmd     []string
+		wantSuccess bool
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		cmd := execllel.Cmd(s.binary, s.args...)
+		require.Equal(t, s.wantName, cmd.Name)
+		require.Equal(t, s.wantCmd, cmd.Cmd)
+
+		pool := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = pool.Close() }()
+
+		job := pool.PushCmd(s.binary, s.args...)
+		err := job.Wait()
+		if s.wantSuccess {
+			require.NoError(t, err)
+			require.Equal(t, execllel.StatusCompleted, job.Status())
+		} else {
+			require.Error(t, err)
+			require.Equal(t, execllel.StatusFailed, job.Status())
+		}
+	}
+
+	t.Run("Command with executable and arguments", func(t *testing.T) {
+		check(t, testScenario{
+			binary:      getSampleBin(t),
+			args:        []string{"echo", "pushcmd-works"},
+			wantName:    getSampleBin(t),
+			wantCmd:     []string{getSampleBin(t), "echo", "pushcmd-works"},
+			wantSuccess: true,
+		})
+	})
+
+	t.Run("Empty command fails validation", func(t *testing.T) {
+		check(t, testScenario{
+			binary:      "",
+			args:        nil,
+			wantName:    "",
+			wantCmd:     nil,
+			wantSuccess: false,
+		})
+	})
+}
+
+func TestUnitJob_MustWait(t *testing.T) {
+	type testScenario struct {
+		cmd         execllel.Command
+		wantPanic   bool
+		panicSubstr string
+		wantStatus  execllel.JobStatus
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		pool := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = pool.Close() }()
+
+		job := pool.Push(s.cmd)
+
+		if s.wantPanic {
+			var caught any
+			require.Panics(t, func() {
+				defer func() {
+					if r := recover(); r != nil {
+						caught = r
+						panic(r)
+					}
+				}()
+				_ = job.MustWait()
+			})
+			err, ok := caught.(error)
+			require.True(t, ok)
+			require.Contains(t, err.Error(), s.panicSubstr)
+			return
+		}
+
+		res := job.MustWait()
+		require.NotNil(t, res)
+		require.Equal(t, s.wantStatus, res.Status)
+	}
+
+	t.Run("Successful job returns result without panic", func(t *testing.T) {
+		check(t, testScenario{
+			cmd:        execllel.Cmd(getSampleBin(t), "echo", "ok"),
+			wantPanic:  false,
+			wantStatus: execllel.StatusCompleted,
+		})
+	})
+
+	t.Run("Failing job panics with error", func(t *testing.T) {
+		check(t, testScenario{
+			cmd:         execllel.Cmd(getSampleBin(t), "exit", "7"),
+			wantPanic:   true,
+			panicSubstr: "exited with code 7",
+		})
+	})
+}
+
+func TestUnitExecllel_MustWait(t *testing.T) {
+	type testScenario struct {
+		commands    []execllel.Command
+		wantPanic   bool
+		panicSubstr string
+		wantCount   int
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		pool := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = pool.Close() }()
+
+		for _, cmd := range s.commands {
+			pool.Push(cmd)
+		}
+
+		if s.wantPanic {
+			var caught any
+			require.Panics(t, func() {
+				defer func() {
+					if r := recover(); r != nil {
+						caught = r
+						panic(r)
+					}
+				}()
+				_ = pool.MustWait()
+			})
+			err, ok := caught.(error)
+			require.True(t, ok)
+			require.Contains(t, err.Error(), s.panicSubstr)
+			return
+		}
+
+		results := pool.MustWait()
+		require.Len(t, results, s.wantCount)
+		for _, res := range results {
+			require.Equal(t, execllel.StatusCompleted, res.Status)
+		}
+	}
+
+	t.Run("All successful commands return results", func(t *testing.T) {
+		check(t, testScenario{
+			commands: []execllel.Command{
+				execllel.Cmd(getSampleBin(t), "echo", "first"),
+				execllel.Cmd(getSampleBin(t), "echo", "second"),
+			},
+			wantPanic: false,
+			wantCount: 2,
+		})
+	})
+
+	t.Run("Any failing command causes pool MustWait to panic", func(t *testing.T) {
+		check(t, testScenario{
+			commands: []execllel.Command{
+				execllel.Cmd(getSampleBin(t), "echo", "ok"),
+				execllel.Cmd(getSampleBin(t), "exit", "5"),
+			},
+			wantPanic:   true,
+			panicSubstr: "exited with code 5",
+		})
+	})
+}
+
+
 

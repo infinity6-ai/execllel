@@ -346,3 +346,60 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 		})
 	})
 }
+
+func TestUnitPlannedllel_MustRun(t *testing.T) {
+	type testScenario struct {
+		plan        *plannedllel.Plan
+		wantPanic   bool
+		panicSubstr string
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+
+		if s.wantPanic {
+			var caught any
+			require.Panics(t, func() {
+				defer func() {
+					if r := recover(); r != nil {
+						caught = r
+						panic(r)
+					}
+				}()
+				plannedllel.MustRun(t.Context(), s.plan)
+			})
+			err, ok := caught.(error)
+			require.True(t, ok)
+			require.Contains(t, err.Error(), s.panicSubstr)
+			return
+		}
+
+		require.NotPanics(t, func() {
+			plannedllel.MustRun(t.Context(), s.plan)
+		})
+	}
+
+	t.Run("Successful plan does not panic", func(t *testing.T) {
+		check(t, testScenario{
+			plan: &plannedllel.Plan{
+				Commands: []plannedllel.Command{
+					{Command: execllel.Command{ID: "echo", Cmd: sampleCmd(t, "echo", "ok")}},
+				},
+			},
+			wantPanic: false,
+		})
+	})
+
+	t.Run("Failing plan panics with execution error", func(t *testing.T) {
+		check(t, testScenario{
+			plan: &plannedllel.Plan{
+				Commands: []plannedllel.Command{
+					{Command: execllel.Command{ID: "fail", Cmd: sampleCmd(t, "exit", "3")}},
+				},
+			},
+			wantPanic:   true,
+			panicSubstr: "exited with code 3",
+		})
+	})
+}
+

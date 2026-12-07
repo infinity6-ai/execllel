@@ -72,6 +72,23 @@ func New(ctx context.Context, opts Options) *Execllel {
 	}
 }
 
+// Cmd creates a Command initialized with the specified binary and arguments.
+func Cmd(cmd string, args ...string) Command {
+	var cmdSlice []string
+	if cmd != "" || len(args) > 0 {
+		cmdSlice = append([]string{cmd}, args...)
+	}
+	return Command{
+		Name: cmd,
+		Cmd:  cmdSlice,
+	}
+}
+
+// PushCmd creates a Command from the given binary and arguments and submits it to the pool.
+func (x *Execllel) PushCmd(cmd string, args ...string) *Job {
+	return x.Push(Cmd(cmd, args...))
+}
+
 // Push submits a command to the pool and returns a Job handle.
 func (x *Execllel) Push(cmd Command) *Job {
 	x.mu.Lock()
@@ -482,6 +499,16 @@ func (x *Execllel) Wait() error {
 	x.mu.RLock()
 	defer x.mu.RUnlock()
 	return x.firstErr
+}
+
+// MustWait blocks until all jobs have completed or finished terminating.
+// If any job encounters an unignored error, MustWait panics with that error.
+// On success, it returns results for all tracked jobs in order of submission.
+func (x *Execllel) MustWait() []*CommandResult {
+	if err := x.Wait(); err != nil {
+		panic(err)
+	}
+	return x.Results()
 }
 
 // Close ensures defensive teardown: executes Kill() followed by Wait(). Implements io.Closer.

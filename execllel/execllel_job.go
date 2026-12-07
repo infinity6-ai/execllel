@@ -110,6 +110,17 @@ func (j *Job) Wait() error {
 	return j.err
 }
 
+// MustWait blocks until the job finishes or is terminated.
+// If the job encounters an error, MustWait panics with that error.
+// On success, it returns the *CommandResult.
+func (j *Job) MustWait() *CommandResult {
+	if err := j.Wait(); err != nil {
+		panic(err)
+	}
+	res, _ := j.Result()
+	return res
+}
+
 // Stop gracefully terminates the job (sending SIGTERM to its process group).
 func (j *Job) Stop() error {
 	j.mu.Lock()
