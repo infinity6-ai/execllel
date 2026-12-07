@@ -1,0 +1,71 @@
+package pipellel_test
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/infinity6-ai/execllel/execllel"
+	"github.com/infinity6-ai/execllel/pipellel"
+	"github.com/stretchr/testify/require"
+)
+
+func TestUnitHub_ExecutionDAG(t *testing.T) {
+	t.Run("Runs targets respecting DAG dependencies once", func(t *testing.T) {
+		hub := pipellel.NewHub()
+
+		executed := make(map[string]int)
+		var mu sync.Mutex
+		record := func(name string) {
+			mu.Lock()
+			executed[name]++
+			mu.Unlock()
+		}
+
+		hub.Pipeline("clean", "cleanup", func(ctx context.Context, r *execllel.Runner) error {
+			record("clean")
+			return nil
+		})
+
+		hub.Pipeline("codegen", "gen", func(ctx context.Context, r *execllel.Runner) error {
+			record("codegen")
+			return nil
+		}).DependsOn("clean")
+
+		hub.Pipeline("backend", "build backend", func(ctx context.Context, r *execllel.Runner) error {
+			record("backend")
+			time.Sleep(10 * time.Millisecond) // Simulate work
+			return nil
+		}).DependsOn("codegen")
+
+		hub.Pipeline("frontend", "build frontend", func(ctx context.Context, r *execllel.Runner) error {
+			record("frontend")
+			time.Sleep(10 * time.Millisecond)
+			return nil
+		}).DependsOn("codegen")
+
+		hub.Pipeline("release", "release app", func(ctx context.Context, r *execllel.Runner) error {
+			record("release")
+			return nil
+		}).DependsOn("backend", "frontend")
+
+		err := hub.Run(t.Context(), "release", execllel.Options{}, false)
+		require.NoError(t, err)
+
+		mu.Lock()
+		defer mu.Unlock()
+		require.Equal(t, 1, executed["clean"])
+		require.Equal(t, 1, executed["codegen"])
+		require.Equal(t, 1, executed["backend"])
+		require.Equal(t, 1, executed["frontend"])
+		require.Equal(t, 1, executed["release"])
+	})
+
+	t.Run("Fails if target unknown", func(t *testing.T) {
+		hub := pipellel.NewHub()
+		err := hub.Run(t.Context(), "unknown", execllel.Options{}, false)
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "unknown pipeline")
+	})
+}
