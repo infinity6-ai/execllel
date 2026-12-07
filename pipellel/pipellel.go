@@ -66,6 +66,12 @@ func (p *Pipe) DependsOn(deps ...*Pipe) *Pipe {
 	return p
 }
 
+// WithDesc sets an optional custom description on the pipeline and returns the pipe for chaining.
+func (p *Pipe) WithDesc(desc string) *Pipe {
+	p.Description = desc
+	return p
+}
+
 // Hub manages a registry of DAG pipelines and their execution.
 type Hub struct {
 	mu    sync.RWMutex
@@ -79,29 +85,29 @@ func NewHub() *Hub {
 	}
 }
 
-// Pipe registers a new pipeline in the DAG.
-func (h *Hub) Pipe(name, desc string, run RunFunc) *Pipe {
+// Pipe registers a new pipeline in the DAG with description defaulting to name.
+func (h *Hub) Pipe(name string, run RunFunc) *Pipe {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	p := &Pipe{
 		hub:         h,
 		Name:        name,
-		Description: desc,
+		Description: name,
 		Run:         run,
 	}
 	h.pipes[name] = p
 	return p
 }
 
-// PipeV registers a new void pipeline in the DAG.
+// PipeV registers a new void pipeline in the DAG with description defaulting to name.
 // It allows writing pipeline logic using Must methods without explicit return statements.
 // Any panic during execution is caught and treated as a pipeline error.
-func (h *Hub) PipeV(name, desc string, run RunFuncV) *Pipe {
+func (h *Hub) PipeV(name string, run RunFuncV) *Pipe {
 	if run == nil {
-		return h.Pipe(name, desc, nil)
+		return h.Pipe(name, nil)
 	}
-	return h.Pipe(name, desc, func(ctx context.Context, r *execllel.Runner) (err error) {
+	return h.Pipe(name, func(ctx context.Context, r *execllel.Runner) (err error) {
 		defer func() {
 			if rec := recover(); rec != nil {
 				if e, ok := rec.(error); ok {
@@ -117,8 +123,8 @@ func (h *Hub) PipeV(name, desc string, run RunFuncV) *Pipe {
 }
 
 // Pipes registers a composite meta-pipeline in the DAG that orchestrates prerequisite pipes without an execution body.
-func (h *Hub) Pipes(name, desc string, deps ...*Pipe) *Pipe {
-	return h.Pipe(name, desc, nil).DependsOn(deps...)
+func (h *Hub) Pipes(name string, deps ...*Pipe) *Pipe {
+	return h.Pipe(name, nil).DependsOn(deps...)
 }
 
 // All returns a list of all registered pipes in the Hub.

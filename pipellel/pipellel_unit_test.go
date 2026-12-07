@@ -24,32 +24,32 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 			mu.Unlock()
 		}
 
-		clean := hub.Pipe("clean", "cleanup", func(ctx context.Context, r *execllel.Runner) error {
+		clean := hub.Pipe("clean", func(ctx context.Context, r *execllel.Runner) error {
 			record("clean")
 			return nil
-		})
+		}).WithDesc("cleanup")
 
-		codegen := hub.Pipe("codegen", "gen", func(ctx context.Context, r *execllel.Runner) error {
+		codegen := hub.Pipe("codegen", func(ctx context.Context, r *execllel.Runner) error {
 			record("codegen")
 			return nil
-		}).DependsOn(clean)
+		}).DependsOn(clean).WithDesc("gen")
 
-		backend := hub.Pipe("backend", "build backend", func(ctx context.Context, r *execllel.Runner) error {
+		backend := hub.Pipe("backend", func(ctx context.Context, r *execllel.Runner) error {
 			record("backend")
 			time.Sleep(10 * time.Millisecond) // Simulate work
 			return nil
-		}).DependsOn(codegen)
+		}).DependsOn(codegen).WithDesc("build backend")
 
-		frontend := hub.Pipe("frontend", "build frontend", func(ctx context.Context, r *execllel.Runner) error {
+		frontend := hub.Pipe("frontend", func(ctx context.Context, r *execllel.Runner) error {
 			record("frontend")
 			time.Sleep(10 * time.Millisecond)
 			return nil
-		}).DependsOn(codegen)
+		}).DependsOn(codegen).WithDesc("build frontend")
 
-		hub.Pipe("release", "release app", func(ctx context.Context, r *execllel.Runner) error {
+		hub.Pipe("release", func(ctx context.Context, r *execllel.Runner) error {
 			record("release")
 			return nil
-		}).DependsOn(backend, frontend)
+		}).DependsOn(backend, frontend).WithDesc("release app")
 
 		err := hub.Run(t.Context(), pipellel.Options{Target: "release"})
 		require.NoError(t, err)
@@ -63,19 +63,28 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 		require.Equal(t, 1, executed["release"])
 	})
 
+	t.Run("Default description is name and WithDesc sets custom description", func(t *testing.T) {
+		hub := pipellel.NewHub()
+		p1 := hub.Pipe("auto-desc", nil)
+		require.Equal(t, "auto-desc", p1.Description)
+
+		p2 := hub.PipeV("custom-desc", nil).WithDesc("custom description")
+		require.Equal(t, "custom description", p2.Description)
+	})
+
 	t.Run("DependsOn accepts direct *Pipe references", func(t *testing.T) {
 		hub := pipellel.NewHub()
 		var order []string
 		var mu sync.Mutex
 
-		p1 := hub.Pipe("step1", "first step", func(ctx context.Context, r *execllel.Runner) error {
+		p1 := hub.Pipe("step1", func(ctx context.Context, r *execllel.Runner) error {
 			mu.Lock()
 			order = append(order, "step1")
 			mu.Unlock()
 			return nil
 		})
 
-		p2 := hub.Pipe("step2", "second step", func(ctx context.Context, r *execllel.Runner) error {
+		p2 := hub.Pipe("step2", func(ctx context.Context, r *execllel.Runner) error {
 			mu.Lock()
 			order = append(order, "step2")
 			mu.Unlock()
@@ -94,15 +103,16 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 		hub := pipellel.NewHub()
 		var ranClean, ranBuild bool
 
-		clean := hub.PipeV("clean", "clean", func(ctx context.Context, r *execllel.Runner) {
+		clean := hub.PipeV("clean", func(ctx context.Context, r *execllel.Runner) {
 			ranClean = true
 		})
-		build := hub.PipeV("build", "build", func(ctx context.Context, r *execllel.Runner) {
+		build := hub.PipeV("build", func(ctx context.Context, r *execllel.Runner) {
 			ranBuild = true
 		})
 
-		meta := hub.Pipes("all", "run all", clean, build)
+		meta := hub.Pipes("all", clean, build).WithDesc("run all")
 		require.Nil(t, meta.Run)
+		require.Equal(t, "run all", meta.Description)
 		require.Equal(t, []string{"clean", "build"}, meta.Deps)
 
 		err := meta.Execute(t.Context())
@@ -115,11 +125,13 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 		hub := pipellel.NewHub()
 		ranDep := false
 
-		dep := hub.PipeV("dep", "dep", func(ctx context.Context, r *execllel.Runner) {
+		dep := hub.PipeV("dep", func(ctx context.Context, r *execllel.Runner) {
 			ranDep = true
 		})
 
-		agg := hub.Pipe("agg", "aggregator", nil).DependsOn(dep)
+		agg := hub.Pipe("agg", nil).DependsOn(dep)
+		require.Equal(t, "agg", agg.Description)
+
 		err := agg.Execute(t.Context())
 		require.NoError(t, err)
 		require.True(t, ranDep)
@@ -129,7 +141,7 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 		hub := pipellel.NewHub()
 		executed := false
 
-		p := hub.PipeV("void-task", "does something without returning error", func(ctx context.Context, r *execllel.Runner) {
+		p := hub.PipeV("void-task", func(ctx context.Context, r *execllel.Runner) {
 			executed = true
 		})
 
@@ -141,7 +153,7 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 	t.Run("PipeV recovers panic as error", func(t *testing.T) {
 		hub := pipellel.NewHub()
 
-		p := hub.PipeV("failing-void", "panics on error", func(ctx context.Context, r *execllel.Runner) {
+		p := hub.PipeV("failing-void", func(ctx context.Context, r *execllel.Runner) {
 			panic(fmt.Errorf("synthetic must error"))
 		})
 
@@ -174,12 +186,12 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 			mu.Unlock()
 		}
 
-		clean := hub.PipeV("clean", "root setup", func(ctx context.Context, r *execllel.Runner) {
+		clean := hub.PipeV("clean", func(ctx context.Context, r *execllel.Runner) {
 			record("clean")
 		})
 
 		// Branch 1: Fails
-		failedBranch := hub.Pipe("failed-pipe", "fails", func(ctx context.Context, r *execllel.Runner) error {
+		failedBranch := hub.Pipe("failed-pipe", func(ctx context.Context, r *execllel.Runner) error {
 			record("failed-pipe-started")
 			time.Sleep(10 * time.Millisecond)
 			record("failed-pipe-finished")
@@ -187,19 +199,19 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 		}).DependsOn(clean)
 
 		// Dependent on Branch 1: Should NOT run because failedBranch failed
-		dependentOnFailed := hub.PipeV("dependent-pipe", "must not run", func(ctx context.Context, r *execllel.Runner) {
+		dependentOnFailed := hub.PipeV("dependent-pipe", func(ctx context.Context, r *execllel.Runner) {
 			record("dependent-pipe")
 		}).DependsOn(failedBranch)
 
 		// Branch 2: Independent of failedBranch! Should start, run, and finish to completion!
-		independentBranch := hub.PipeV("independent-pipe", "should finish", func(ctx context.Context, r *execllel.Runner) {
+		independentBranch := hub.PipeV("independent-pipe", func(ctx context.Context, r *execllel.Runner) {
 			record("independent-pipe-started")
 			time.Sleep(25 * time.Millisecond)
 			record("independent-pipe-finished")
 		}).DependsOn(clean)
 
 		// Target depends on both
-		hub.PipeV("master-target", "target", func(ctx context.Context, r *execllel.Runner) {
+		hub.PipeV("master-target", func(ctx context.Context, r *execllel.Runner) {
 			record("master-target")
 		}).DependsOn(dependentOnFailed, independentBranch)
 
@@ -232,29 +244,29 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 			mu.Unlock()
 		}
 
-		clean := hub.PipeV("clean", "root setup", func(ctx context.Context, r *execllel.Runner) {
+		clean := hub.PipeV("clean", func(ctx context.Context, r *execllel.Runner) {
 			record("clean")
 		})
 
-		fastFailPipe := hub.Pipe("fast-fail", "fails quickly", func(ctx context.Context, r *execllel.Runner) error {
+		fastFailPipe := hub.Pipe("fast-fail", func(ctx context.Context, r *execllel.Runner) error {
 			record("fast-fail-started")
 			time.Sleep(5 * time.Millisecond)
 			record("fast-fail-finished")
 			return fmt.Errorf("fast failure")
 		}).DependsOn(clean)
 
-		runningPipe := hub.PipeV("running-pipe", "runs concurrently and finishes", func(ctx context.Context, r *execllel.Runner) {
+		runningPipe := hub.PipeV("running-pipe", func(ctx context.Context, r *execllel.Runner) {
 			record("running-pipe-started")
 			time.Sleep(20 * time.Millisecond)
 			record("running-pipe-finished")
 		}).DependsOn(clean)
 
 		// Downstream pipe that depends on fastFailPipe
-		queuedPipe := hub.PipeV("queued-pipe", "should not start", func(ctx context.Context, r *execllel.Runner) {
+		queuedPipe := hub.PipeV("queued-pipe", func(ctx context.Context, r *execllel.Runner) {
 			record("queued-pipe")
 		}).DependsOn(fastFailPipe)
 
-		hub.PipeV("master", "target", func(ctx context.Context, r *execllel.Runner) {
+		hub.PipeV("master", func(ctx context.Context, r *execllel.Runner) {
 			record("master")
 		}).DependsOn(runningPipe, queuedPipe)
 
