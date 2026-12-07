@@ -97,10 +97,7 @@ func (c *Capture) drainLoop() {
 	defer c.drainWg.Done()
 	for ev := range c.channel.Channel() {
 		if ev.Type == linewriter.EventLine && ev.Line != nil {
-			sep := "-"
-			if ev.Line.Incomplete {
-				sep = "+"
-			}
+			sep := FormatSep(ev.Line.Incomplete, c.color)
 			msg := fmt.Sprintf("%s %s %s\n", ev.State, sep, ev.Line.Line)
 			_, _ = c.safeOut.Write([]byte(msg))
 		}
@@ -132,7 +129,7 @@ func (c *Capture) FormatID(id string) string {
 func (c *Capture) Started(id string) {
 	c.SetIDWidth(len(id))
 	tag := c.FormatID(id)
-	msg := fmt.Sprintf("%s * * started\n", tag)
+	msg := fmt.Sprintf("%s %s started\n", tag, FormatStars(c.color))
 	_, _ = c.safeOut.Write([]byte(msg))
 }
 
@@ -140,7 +137,7 @@ func (c *Capture) Started(id string) {
 func (c *Capture) Skipped(id string) {
 	c.SetIDWidth(len(id))
 	tag := c.FormatID(id)
-	msg := fmt.Sprintf("%s * * skipped\n", tag)
+	msg := fmt.Sprintf("%s %s skipped\n", tag, FormatStars(c.color))
 	_, _ = c.safeOut.Write([]byte(msg))
 }
 
@@ -154,6 +151,7 @@ func (c *Capture) Completed(res *execpool.CommandResult) {
 	c.Done(id)
 	c.SetIDWidth(len(id))
 	tag := c.FormatID(id)
+	stars := FormatStars(c.color)
 
 	statusStr := "unknown"
 	exitStr := "none"
@@ -168,12 +166,12 @@ func (c *Capture) Completed(res *execpool.CommandResult) {
 
 	var msg string
 	if res.Signal != "" {
-		msg = fmt.Sprintf("%s * * %s (signal: %s, duration: %s)\n", tag, statusStr, res.Signal, durStr)
+		msg = fmt.Sprintf("%s %s %s (signal: %s, duration: %s)\n", tag, stars, statusStr, res.Signal, durStr)
 	} else {
 		if res.ExitCode != nil {
 			exitStr = fmt.Sprintf("%d", *res.ExitCode)
 		}
-		msg = fmt.Sprintf("%s * * %s (exit: %s, duration: %s)\n", tag, statusStr, exitStr, durStr)
+		msg = fmt.Sprintf("%s %s %s (exit: %s, duration: %s)\n", tag, stars, statusStr, exitStr, durStr)
 	}
 	_, _ = c.safeOut.Write([]byte(msg))
 }
@@ -198,8 +196,8 @@ func (c *Capture) Attach(id string) (stdout io.Writer, stderr io.Writer, err err
 	width := c.idWidth
 
 	formattedID := FormatID(id, width, c.color)
-	outTag := fmt.Sprintf("%s 1", formattedID)
-	errTag := fmt.Sprintf("%s 2", formattedID)
+	outTag := fmt.Sprintf("%s %s", formattedID, FormatStreamTag(1, c.color))
+	errTag := fmt.Sprintf("%s %s", formattedID, FormatStreamTag(2, c.color))
 
 	outWriter, err := c.channel.NewWriter(outTag, maxArgs...)
 	if err != nil {

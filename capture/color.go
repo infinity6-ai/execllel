@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 )
 
 // Palette contains distinct, high-contrast ANSI foreground colors for command IDs.
@@ -23,6 +24,21 @@ var Palette = []string{
 const (
 	// ColorReset resets ANSI styling.
 	ColorReset = "\033[0m"
+
+	// ColorStar is the ANSI color code for the lifecycle marker "*".
+	ColorStar = "\033[33m" // Yellow
+
+	// ColorStdout is the ANSI color code for the stdout stream descriptor "1".
+	ColorStdout = "\033[94m" // Bright Blue
+
+	// ColorStderr is the ANSI color code for the stderr stream descriptor "2".
+	ColorStderr = "\033[31m" // Red
+
+	// ColorSepDash is the ANSI color code for the complete line separator "-".
+	ColorSepDash = "\033[90m" // Gray / Bright Black
+
+	// ColorSepPlus is the ANSI color code for the chunked/incomplete line separator "+".
+	ColorSepPlus = "\033[33m" // Yellow
 )
 
 type unwrapper interface {
@@ -96,4 +112,45 @@ func FormatID(id string, width int, colorize bool) string {
 	}
 	color := ColorForID(id)
 	return fmt.Sprintf("%s%s%s", color, padded, ColorReset)
+}
+
+// FormatStar returns "*" formatted with color if colorize is true.
+func FormatStar(colorize bool) string {
+	if !colorize {
+		return "*"
+	}
+	return ColorStar + "*" + ColorReset
+}
+
+// FormatStars returns "* *" formatted with color if colorize is true.
+func FormatStars(colorize bool) string {
+	if !colorize {
+		return "* *"
+	}
+	return ColorStar + "* *" + ColorReset
+}
+
+// FormatStreamTag returns "1" or "2" formatted with stream color if colorize is true.
+func FormatStreamTag(stream int, colorize bool) string {
+	if !colorize {
+		return strconv.Itoa(stream)
+	}
+	if stream == 2 {
+		return ColorStderr + "2" + ColorReset
+	}
+	return ColorStdout + "1" + ColorReset
+}
+
+// FormatSep returns "-" or "+" formatted with color if colorize is true.
+func FormatSep(incomplete bool, colorize bool) string {
+	if incomplete {
+		if !colorize {
+			return "+"
+		}
+		return ColorSepPlus + "+" + ColorReset
+	}
+	if !colorize {
+		return "-"
+	}
+	return ColorSepDash + "-" + ColorReset
 }

@@ -278,10 +278,12 @@ func TestUnitCapture_ColorStreaming(t *testing.T) {
 		})
 		defer func() { _ = cap.Close() }()
 
-		stdout, _, err := cap.Attach("my-job")
+		stdout, stderr, err := cap.Attach("my-job")
 		require.NoError(t, err)
 
-		_, err = stdout.Write([]byte("colored line\n"))
+		_, err = stdout.Write([]byte("stdout line\n"))
+		require.NoError(t, err)
+		_, err = stderr.Write([]byte("stderr line\n"))
 		require.NoError(t, err)
 
 		cap.Done("my-job")
@@ -291,19 +293,23 @@ func TestUnitCapture_ColorStreaming(t *testing.T) {
 		if s.expectColor {
 			color := capture.ColorForID("my-job")
 			require.Contains(t, out, color+"my-job"+capture.ColorReset)
+			require.Contains(t, out, capture.ColorStdout+"1"+capture.ColorReset)
+			require.Contains(t, out, capture.ColorStderr+"2"+capture.ColorReset)
+			require.Contains(t, out, capture.ColorSepDash+"-"+capture.ColorReset)
 		} else {
-			require.Contains(t, out, "my-job 1 - colored line")
+			require.Contains(t, out, "my-job 1 - stdout line")
+			require.Contains(t, out, "my-job 2 - stderr line")
 		}
 	}
 
-	t.Run("Color enabled encloses ID in ANSI color escape codes", func(t *testing.T) {
+	t.Run("Color enabled formats ID, streams 1 and 2, and separator with ANSI colors", func(t *testing.T) {
 		check(t, testScenario{
 			colorOpt:    boolPtr(true),
 			expectColor: true,
 		})
 	})
 
-	t.Run("Color disabled produces plain text IDs", func(t *testing.T) {
+	t.Run("Color disabled produces plain text IDs, streams, and separators", func(t *testing.T) {
 		check(t, testScenario{
 			colorOpt:    boolPtr(false),
 			expectColor: false,
@@ -341,6 +347,20 @@ func TestUnitCapture_LifecycleLogging(t *testing.T) {
 		require.Contains(t, out, "* * started\n")
 		require.Contains(t, out, "stage-skip * * skipped\n")
 		require.Contains(t, out, "* * completed (exit: 0, duration: ")
+	})
+
+	t.Run("Lifecycle events colorize stars when color is enabled", func(t *testing.T) {
+		var outBuf bytes.Buffer
+		cap := capture.New(capture.Options{
+			Out:     &outBuf,
+			Color:   boolPtr(true),
+			IDWidth: 8,
+		})
+		defer func() { _ = cap.Close() }()
+
+		cap.Started("colored-step")
+		out := outBuf.String()
+		require.Contains(t, out, capture.ColorStar+"* *"+capture.ColorReset+" started")
 	})
 }
 
