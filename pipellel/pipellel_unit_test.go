@@ -90,6 +90,41 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 		require.Equal(t, []string{"step1", "step2"}, order)
 	})
 
+	t.Run("Pipes registers a composite meta-pipeline without a body", func(t *testing.T) {
+		hub := pipellel.NewHub()
+		var ranClean, ranBuild bool
+
+		clean := hub.PipeV("clean", "clean", func(ctx context.Context, r *execllel.Runner) {
+			ranClean = true
+		})
+		build := hub.PipeV("build", "build", func(ctx context.Context, r *execllel.Runner) {
+			ranBuild = true
+		})
+
+		meta := hub.Pipes("all", "run all", clean, build)
+		require.Nil(t, meta.Run)
+		require.Equal(t, []string{"clean", "build"}, meta.Deps)
+
+		err := meta.Execute(t.Context())
+		require.NoError(t, err)
+		require.True(t, ranClean)
+		require.True(t, ranBuild)
+	})
+
+	t.Run("Pipe with nil run body succeeds as a pure dependency aggregator", func(t *testing.T) {
+		hub := pipellel.NewHub()
+		ranDep := false
+
+		dep := hub.PipeV("dep", "dep", func(ctx context.Context, r *execllel.Runner) {
+			ranDep = true
+		})
+
+		agg := hub.Pipe("agg", "aggregator", nil).DependsOn(dep)
+		err := agg.Execute(t.Context())
+		require.NoError(t, err)
+		require.True(t, ranDep)
+	})
+
 	t.Run("PipeV executes void function successfully", func(t *testing.T) {
 		hub := pipellel.NewHub()
 		executed := false

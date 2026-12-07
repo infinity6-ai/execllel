@@ -37,7 +37,7 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 	rootCmd.PersistentFlags().StringVar(&color, "color", "auto", "Configure color output (auto, always, never)")
 	rootCmd.PersistentFlags().BoolVar(&failFast, "fast-fail", false, "Abort execution of remaining pipelines if a step fails")
 
-	pipes := hub.Pipes()
+	pipes := hub.All()
 	for _, pipe := range pipes {
 		targetName := pipe.Name
 		cmd := &cobra.Command{

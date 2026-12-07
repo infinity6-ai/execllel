@@ -32,9 +32,12 @@ func main() {
 		execllel.MustWaitAll(l, d, w)
 	}).DependsOn(verify)
 
-	hub.PipeV("package", "Inspect and package build artifacts", func(ctx context.Context, r *execllel.Runner) {
+	pkg := hub.PipeV("package", "Inspect and package build artifacts", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("id:package", "ls", "-lh", "target/bin/").MustWait()
 	}).DependsOn(compile)
+
+	// Composite meta-pipeline: Pipe of Pipes!
+	hub.Pipes("all", "Run full build, verification, and packaging", pkg)
 
 	cmd := pipellelcmd.New(hub, pipellelcmd.Options{
 		Use:   "builder",

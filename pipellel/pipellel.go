@@ -98,6 +98,9 @@ func (h *Hub) Pipe(name, desc string, run RunFunc) *Pipe {
 // It allows writing pipeline logic using Must methods without explicit return statements.
 // Any panic during execution is caught and treated as a pipeline error.
 func (h *Hub) PipeV(name, desc string, run RunFuncV) *Pipe {
+	if run == nil {
+		return h.Pipe(name, desc, nil)
+	}
 	return h.Pipe(name, desc, func(ctx context.Context, r *execllel.Runner) (err error) {
 		defer func() {
 			if rec := recover(); rec != nil {
@@ -113,8 +116,13 @@ func (h *Hub) PipeV(name, desc string, run RunFuncV) *Pipe {
 	})
 }
 
-// Pipes returns a list of all registered pipes in the Hub.
-func (h *Hub) Pipes() []*Pipe {
+// Pipes registers a composite meta-pipeline in the DAG that orchestrates prerequisite pipes without an execution body.
+func (h *Hub) Pipes(name, desc string, deps ...*Pipe) *Pipe {
+	return h.Pipe(name, desc, nil).DependsOn(deps...)
+}
+
+// All returns a list of all registered pipes in the Hub.
+func (h *Hub) All() []*Pipe {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	list := make([]*Pipe, 0, len(h.pipes))
