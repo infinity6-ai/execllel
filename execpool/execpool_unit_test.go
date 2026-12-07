@@ -1019,7 +1019,7 @@ func TestUnitExecllel_CancelPendingJobConcurrentlyStopped(t *testing.T) {
 	})
 }
 
-func TestUnitExecllel_CmdAndPushCmd(t *testing.T) {
+func TestUnitExecllel_CmdMethod(t *testing.T) {
 	type testScenario struct {
 		input       []string
 		wantID      string
@@ -1047,9 +1047,9 @@ func TestUnitExecllel_CmdAndPushCmd(t *testing.T) {
 
 		var job *execpool.Job
 		if len(s.input) > 0 {
-			job = pool.PushCmd(s.input[0], s.input[1:]...)
+			job = pool.Cmd(s.input[0], s.input[1:]...)
 		} else {
-			job = pool.PushCmd("")
+			job = pool.Cmd("")
 		}
 		err := job.Wait()
 		if s.wantSuccess {

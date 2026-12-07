@@ -148,8 +148,8 @@ func Cmd(cmd string, args ...string) Command {
 	}
 }
 
-// PushCmd creates a Command from the given arguments and submits it to the pool.
-func (p *Pool) PushCmd(cmd string, args ...string) *Job {
+// Cmd creates a Command from the given arguments and submits it to the pool.
+func (p *Pool) Cmd(cmd string, args ...string) *Job {
 	return p.Push(Cmd(cmd, args...))
 }
 

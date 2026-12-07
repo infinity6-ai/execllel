@@ -507,7 +507,7 @@ func TestUnitExecllel_ErrutilHelpers(t *testing.T) {
 	})
 }
 
-func TestUnitRunner_PushCmdParsing(t *testing.T) {
+func TestUnitRunner_CmdParsing(t *testing.T) {
 	type testScenario struct {
 		args    []string
 		wantID  string
@@ -525,7 +525,7 @@ func TestUnitRunner_PushCmdParsing(t *testing.T) {
 		runner := execllel.New(t.Context(), execllel.Options{})
 		defer func() { _ = runner.Close() }()
 
-		job := runner.PushCmd(s.args[0], s.args[1:]...)
+		job := runner.Cmd(s.args[0], s.args[1:]...)
 		res := job.MustWait()
 		require.Equal(t, execpool.StatusCompleted, res.Status)
 		if s.wantID != "" {

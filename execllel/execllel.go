@@ -127,12 +127,12 @@ func Prefixed(ctx context.Context, opts Options) *Runner {
 
 // Run creates and submits a command with the given executable and arguments.
 func (r *Runner) Run(cmd string, args ...string) *execpool.Job {
-	return r.pool.PushCmd(cmd, args...)
+	return r.pool.Cmd(cmd, args...)
 }
 
-// PushCmd creates and submits a command with the given executable and arguments.
-func (r *Runner) PushCmd(cmd string, args ...string) *execpool.Job {
-	return r.pool.PushCmd(cmd, args...)
+// Cmd creates and submits a command with the given executable and arguments.
+func (r *Runner) Cmd(cmd string, args ...string) *execpool.Job {
+	return r.pool.Cmd(cmd, args...)
 }
 
 // Push submits an execpool.Command to the runner.
