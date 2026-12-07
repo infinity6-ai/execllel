@@ -86,9 +86,9 @@ func main() {
 		r.Cmd("bash", "_buildllel/internal/cmds.sh", "release_exists").MustWait()
 	}).WithGroup(releaseGroup).WithCmd("exists").WithDesc("Check if Git release tag already exists")
 
-	hub.PipeV("release", func(ctx context.Context, r *execllel.Runner) {
+	hub.PipeV("release-do", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("bash", "_buildllel/internal/cmds.sh", "release").MustWait()
-	}).DependsOn(verify).WithDesc("Tag and push Git release after verification")
+	}).DependsOn(verify).WithGroup(releaseGroup).WithCmd("do").WithDesc("Tag and push Git release after verification")
 
 	// 10. All: complete build lifecycle (clean -> tidy -> verify -> build)
 	hub.Pipes("all", clean, tidy, build).WithDesc("Execute full build lifecycle (clean, tidy, verify, build)")
