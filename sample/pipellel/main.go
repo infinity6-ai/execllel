@@ -4,11 +4,14 @@ import (
 	"context"
 
 	"github.com/infinity6-ai/execllel/execllel"
+	"github.com/infinity6-ai/execllel/internal/errutil"
 	"github.com/infinity6-ai/execllel/pipellel"
 	"github.com/infinity6-ai/execllel/pipellel/pipellelcmd"
 )
 
 func main() {
+	defer execllel.CatchAndExit()
+
 	hub := pipellel.NewHub()
 
 	clean := hub.PipeV("clean", "Remove build artifacts", func(ctx context.Context, r *execllel.Runner) {
@@ -43,5 +46,5 @@ func main() {
 		Use:   "builder",
 		Short: "Project builder and task runner",
 	})
-	_ = cmd.Execute()
+	errutil.Check(cmd.Execute())
 }
