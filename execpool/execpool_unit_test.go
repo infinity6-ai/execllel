@@ -232,6 +232,65 @@ func TestUnitExecllel_BatchStopAllAndKillAll(t *testing.T) {
 	})
 }
 
+func TestUnitExecpool_MustBatchHelpers(t *testing.T) {
+	type testScenario struct {
+		failSecond bool
+		wantPanic  bool
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		cmd2 := sampleCmd(t, "echo", "two")
+		if s.failSecond {
+			cmd2 = sampleCmd(t, "exit", "4")
+		}
+
+		j1 := pool.Push(execpool.Command{ID: "j1", Cmd: sampleCmd(t, "echo", "one")})
+		j2 := pool.Push(execpool.Command{ID: "j2", Cmd: cmd2})
+
+		if s.wantPanic {
+			require.Panics(t, func() {
+				_ = execpool.MustWaitAll(j1, j2)
+			})
+			return
+		}
+
+		results := execpool.MustWaitAll(j1, j2)
+		require.Len(t, results, 2)
+		require.Equal(t, execpool.StatusCompleted, results[0].Status)
+		require.Equal(t, execpool.StatusCompleted, results[1].Status)
+	}
+
+	t.Run("MustWaitAll succeeds when all jobs complete successfully", func(t *testing.T) {
+		check(t, testScenario{failSecond: false, wantPanic: false})
+	})
+
+	t.Run("MustWaitAll panics when any job fails", func(t *testing.T) {
+		check(t, testScenario{failSecond: true, wantPanic: true})
+	})
+
+	t.Run("MustStopAll and MustKillAll terminate jobs without panic", func(t *testing.T) {
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		j1 := pool.Push(execpool.Command{ID: "s1", Cmd: sampleCmd(t, "sleep", "10s")})
+		j2 := pool.Push(execpool.Command{ID: "s2", Cmd: sampleCmd(t, "sleep", "10s")})
+		time.Sleep(50 * time.Millisecond)
+
+		require.NotPanics(t, func() {
+			execpool.MustStopAll(j1)
+			execpool.MustKillAll(j2)
+		})
+		_ = execpool.WaitAll(j1, j2)
+		require.Equal(t, execpool.StatusStopped, j1.Status())
+		require.Equal(t, execpool.StatusKilled, j2.Status())
+	})
+}
+
+
 func TestUnitExecllel_BeforeProcess(t *testing.T) {
 	type testScenario struct {
 		envKey string

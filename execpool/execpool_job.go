@@ -234,3 +234,32 @@ func KillAll(jobs ...*Job) error {
 	return firstErr
 }
 
+// MustWaitAll blocks until all specified jobs complete and panics if any job returns an error.
+// On success, it returns results for all specified jobs.
+func MustWaitAll(jobs ...*Job) []*CommandResult {
+	if err := WaitAll(jobs...); err != nil {
+		panic(err)
+	}
+	res := make([]*CommandResult, len(jobs))
+	for i, j := range jobs {
+		r, _ := j.Result()
+		res[i] = r
+	}
+	return res
+}
+
+// MustStopAll sends SIGTERM to all specified jobs and panics if any error occurs.
+func MustStopAll(jobs ...*Job) {
+	if err := StopAll(jobs...); err != nil {
+		panic(err)
+	}
+}
+
+// MustKillAll sends SIGKILL to all specified jobs and panics if any error occurs.
+func MustKillAll(jobs ...*Job) {
+	if err := KillAll(jobs...); err != nil {
+		panic(err)
+	}
+}
+
+

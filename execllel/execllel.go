@@ -215,6 +215,22 @@ func KillAll(jobs ...*execpool.Job) error {
 	return execpool.KillAll(jobs...)
 }
 
+// MustWaitAll blocks until all specified jobs complete and panics if any job returns an error.
+// On success, it returns results for all specified jobs.
+func MustWaitAll(jobs ...*execpool.Job) []*execpool.CommandResult {
+	return execpool.MustWaitAll(jobs...)
+}
+
+// MustStopAll sends SIGTERM to all specified jobs and panics if any error occurs.
+func MustStopAll(jobs ...*execpool.Job) {
+	execpool.MustStopAll(jobs...)
+}
+
+// MustKillAll sends SIGKILL to all specified jobs and panics if any error occurs.
+func MustKillAll(jobs ...*execpool.Job) {
+	execpool.MustKillAll(jobs...)
+}
+
 // CatchAndExit recovers from panics in the current goroutine, exiting cleanly without runtime stack traces.
 func CatchAndExit() {
 	execpool.CatchAndExit()
