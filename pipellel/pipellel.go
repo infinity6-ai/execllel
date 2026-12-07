@@ -28,7 +28,7 @@ type Pipeline = Node
 // DependsOn adds prerequisite dependencies using direct *Node pointer references.
 func (n *Node) DependsOn(deps ...*Node) *Node {
 	for _, dep := range deps {
-		if dep != nil && dep.Name != "" {
+		if dep != nil {
 			n.Deps = append(n.Deps, dep.Name)
 		}
 	}
