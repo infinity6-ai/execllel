@@ -27,6 +27,7 @@ func TestUnitRunner_AddExecutionFlags(t *testing.T) {
 	require.NotNil(t, cmd.Flags().Lookup("with-capture-prefix"))
 	require.NotNil(t, cmd.Flags().Lookup("capture-max-line"))
 	require.NotNil(t, cmd.Flags().Lookup("fast-fail"))
+	require.NotNil(t, cmd.Flags().Lookup("color"))
 }
 
 func TestUnitRunner_ExecutePlan(t *testing.T) {

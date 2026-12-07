@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/infinity6-ai/execllel/capture"
@@ -25,6 +26,7 @@ type ExecutionFlags struct {
 	WithCapturePrefix bool
 	CaptureMaxLine    int
 	FastFail          bool
+	Color             string
 }
 
 // AddExecutionFlags registers execution flags onto the given cobra.Command.
@@ -35,6 +37,7 @@ func AddExecutionFlags(cmd *cobra.Command, flags *ExecutionFlags) {
 	cmd.Flags().BoolVar(&flags.WithCapturePrefix, "with-capture-prefix", false, "Stream process stdout and stderr to stderr with prefixed [id:1] and [id:2] line tags")
 	cmd.Flags().IntVar(&flags.CaptureMaxLine, "capture-max-line", 0, "Maximum line byte size for line capturing before splitting into incomplete chunks (default: 64KB)")
 	cmd.Flags().BoolVar(&flags.FastFail, "fast-fail", false, "Do not start any new commands if a command fails (waits for currently running commands)")
+	cmd.Flags().StringVar(&flags.Color, "color", "auto", "Configure color output (auto, always, never)")
 }
 
 type syncWriter struct {
@@ -46,6 +49,10 @@ func (s *syncWriter) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.w.Write(p)
+}
+
+func (s *syncWriter) Unwrap() io.Writer {
+	return s.w
 }
 
 // ExecutePlan executes the given plannedllel.Plan using the specified execution flags and command streams.
@@ -70,12 +77,23 @@ func ExecutePlan(ctx context.Context, cmd *cobra.Command, plan *plannedllel.Plan
 		}
 	}
 
+	var colorOpt *bool
+	switch strings.ToLower(flags.Color) {
+	case "always", "true", "1":
+		enabled := true
+		colorOpt = &enabled
+	case "never", "false", "0":
+		disabled := false
+		colorOpt = &disabled
+	}
+
 	var cap *capture.Capture
 	if flags.WithCapturePrefix || flags.Verbose {
 		cap = capture.New(capture.Options{
 			Out:        safeErrWriter,
 			MaxLineLen: flags.CaptureMaxLine,
 			IDWidth:    maxIDLen,
+			Color:      colorOpt,
 		})
 		defer func() { _ = cap.Close() }()
 	}
