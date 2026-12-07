@@ -45,26 +45,38 @@ func sampleCmd(t *testing.T, args ...string) []string {
 
 func TestUnitRunBuild(t *testing.T) {
 	type testScenario struct {
-		cfg         PipelineConfig
-		wantErr     bool
-		errContains string
+		cfg          PipelineConfig
+		wantPanics   bool
+		panicContent string
 	}
 
 	check := func(t *testing.T, s testScenario) {
 		t.Helper()
 		ctx := context.Background()
-		err := RunBuild(ctx, s.cfg)
-		if s.wantErr {
-			require.Error(t, err)
-			if s.errContains != "" {
-				require.Contains(t, err.Error(), s.errContains)
+		if s.wantPanics {
+			var caught any
+			require.Panics(t, func() {
+				defer func() {
+					if r := recover(); r != nil {
+						caught = r
+						panic(r) // re-panic so require.Panics succeeds
+					}
+				}()
+				RunBuild(ctx, s.cfg)
+			})
+			if s.panicContent != "" {
+				err, ok := caught.(error)
+				require.True(t, ok, "panic value must be an error")
+				require.Contains(t, err.Error(), s.panicContent)
 			}
 			return
 		}
-		require.NoError(t, err)
+		require.NotPanics(t, func() {
+			RunBuild(ctx, s.cfg)
+		})
 	}
 
-	t.Run("Successful pipeline run with mock commands", func(t *testing.T) {
+	t.Run("Successful pipeline run with mock commands does not panic", func(t *testing.T) {
 		check(t, testScenario{
 			cfg: PipelineConfig{
 				MaxConcurrency: 2,
@@ -77,11 +89,11 @@ func TestUnitRunBuild(t *testing.T) {
 				BuildWinCmd:    sampleCmd(t, "echo", "built-win"),
 				PackageCmd:     sampleCmd(t, "echo", "packaged"),
 			},
-			wantErr: false,
+			wantPanics: false,
 		})
 	})
 
-	t.Run("Clean stage failure halts pipeline", func(t *testing.T) {
+	t.Run("Clean stage failure panics immediately via MustWait", func(t *testing.T) {
 		check(t, testScenario{
 			cfg: PipelineConfig{
 				MaxConcurrency: 2,
@@ -94,12 +106,12 @@ func TestUnitRunBuild(t *testing.T) {
 				BuildWinCmd:    sampleCmd(t, "echo", "built-win"),
 				PackageCmd:     sampleCmd(t, "echo", "packaged"),
 			},
-			wantErr:     true,
-			errContains: "stage [clean] failed",
+			wantPanics:   true,
+			panicContent: "exit status 1",
 		})
 	})
 
-	t.Run("Tidy stage failure halts pipeline", func(t *testing.T) {
+	t.Run("Tidy stage failure panics immediately via MustWait", func(t *testing.T) {
 		check(t, testScenario{
 			cfg: PipelineConfig{
 				MaxConcurrency: 2,
@@ -112,12 +124,12 @@ func TestUnitRunBuild(t *testing.T) {
 				BuildWinCmd:    sampleCmd(t, "echo", "built-win"),
 				PackageCmd:     sampleCmd(t, "echo", "packaged"),
 			},
-			wantErr:     true,
-			errContains: "stage [tidy] failed",
+			wantPanics:   true,
+			panicContent: "exit status 2",
 		})
 	})
 
-	t.Run("Verification stage failure halts pipeline", func(t *testing.T) {
+	t.Run("Verification stage failure panics immediately via MustWaitAll", func(t *testing.T) {
 		check(t, testScenario{
 			cfg: PipelineConfig{
 				MaxConcurrency: 2,
@@ -130,12 +142,12 @@ func TestUnitRunBuild(t *testing.T) {
 				BuildWinCmd:    sampleCmd(t, "echo", "built-win"),
 				PackageCmd:     sampleCmd(t, "echo", "packaged"),
 			},
-			wantErr:     true,
-			errContains: "stage [verification] failed",
+			wantPanics:   true,
+			panicContent: "exit status 3",
 		})
 	})
 
-	t.Run("Compilation stage failure halts pipeline", func(t *testing.T) {
+	t.Run("Compilation stage failure panics immediately via MustWaitAll", func(t *testing.T) {
 		check(t, testScenario{
 			cfg: PipelineConfig{
 				MaxConcurrency: 2,
@@ -148,12 +160,12 @@ func TestUnitRunBuild(t *testing.T) {
 				BuildWinCmd:    sampleCmd(t, "echo", "built-win"),
 				PackageCmd:     sampleCmd(t, "echo", "packaged"),
 			},
-			wantErr:     true,
-			errContains: "stage [compilation] failed",
+			wantPanics:   true,
+			panicContent: "exit status 4",
 		})
 	})
 
-	t.Run("Package stage failure halts pipeline", func(t *testing.T) {
+	t.Run("Package stage failure panics immediately via MustWait", func(t *testing.T) {
 		check(t, testScenario{
 			cfg: PipelineConfig{
 				MaxConcurrency: 2,
@@ -166,8 +178,8 @@ func TestUnitRunBuild(t *testing.T) {
 				BuildWinCmd:    sampleCmd(t, "echo", "built-win"),
 				PackageCmd:     sampleCmd(t, "exit", "5"),
 			},
-			wantErr:     true,
-			errContains: "stage [package] failed",
+			wantPanics:   true,
+			panicContent: "exit status 5",
 		})
 	})
 }

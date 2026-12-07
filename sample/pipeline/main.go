@@ -30,8 +30,9 @@ func defaultCmd(specified []string, fallback []string) []string {
 	return fallback
 }
 
-// RunBuild executes the build pipeline stages sequentially and concurrently using execllel.
-func RunBuild(ctx context.Context, cfg PipelineConfig) error {
+// RunBuild executes the build pipeline stages using execllel's Must methods.
+// Any failure in a stage immediately panics, which is caught cleanly by execllel.CatchAndExit().
+func RunBuild(ctx context.Context, cfg PipelineConfig) {
 	if cfg.MaxConcurrency <= 0 {
 		cfg.MaxConcurrency = 4
 	}
@@ -59,23 +60,17 @@ func RunBuild(ctx context.Context, cfg PipelineConfig) error {
 
 	// --- Stage 1: Clean build artifacts ---
 	cleanCmd := defaultCmd(cfg.CleanCmd, []string{"rm", "-rf", "bin/", "target/"})
-	cleanJob := runner.Push(execpool.Command{
+	runner.Push(execpool.Command{
 		ID:  "clean",
 		Cmd: cleanCmd,
-	})
-	if err := cleanJob.Wait(); err != nil {
-		return fmt.Errorf("stage [clean] failed: %w", err)
-	}
+	}).MustWait()
 
 	// --- Stage 2: Tidy Go module ---
 	tidyCmd := defaultCmd(cfg.TidyCmd, []string{"go", "mod", "tidy"})
-	tidyJob := runner.Push(execpool.Command{
+	runner.Push(execpool.Command{
 		ID:  "tidy",
 		Cmd: tidyCmd,
-	})
-	if err := tidyJob.Wait(); err != nil {
-		return fmt.Errorf("stage [tidy] failed: %w", err)
-	}
+	}).MustWait()
 
 	// --- Stage 3: Verification (Tests & Lint in parallel) ---
 	testCmd := defaultCmd(cfg.TestCmd, []string{"go", "test", "-run", "^TestUnit.*$", "./..."})
@@ -89,9 +84,7 @@ func RunBuild(ctx context.Context, cfg PipelineConfig) error {
 		ID:  "lint",
 		Cmd: lintCmd,
 	})
-	if err := execllel.WaitAll(testJob, lintJob); err != nil {
-		return fmt.Errorf("stage [verification] failed: %w", err)
-	}
+	execllel.MustWaitAll(testJob, lintJob)
 
 	// --- Stage 4: Multi-platform Compilation (3 targets in parallel) ---
 	buildLinuxCmd := defaultCmd(cfg.BuildLinuxCmd, []string{"go", "build", "-o", "bin/execllel-linux-amd64", "."})
@@ -113,33 +106,26 @@ func RunBuild(ctx context.Context, cfg PipelineConfig) error {
 		Cmd: buildWinCmd,
 		Env: append(os.Environ(), "GOOS=windows", "GOARCH=amd64"),
 	})
-	if err := execllel.WaitAll(buildLinux, buildDarwin, buildWin); err != nil {
-		return fmt.Errorf("stage [compilation] failed: %w", err)
-	}
+	execllel.MustWaitAll(buildLinux, buildDarwin, buildWin)
 
 	// --- Stage 5: Package / verify artifacts ---
 	pkgCmd := defaultCmd(cfg.PackageCmd, []string{"ls", "-lh", "bin/"})
-	pkgJob := runner.Push(execpool.Command{
+	runner.Push(execpool.Command{
 		ID:  "package",
 		Cmd: pkgCmd,
-	})
-	if err := pkgJob.Wait(); err != nil {
-		return fmt.Errorf("stage [package] failed: %w", err)
-	}
-
-	return nil
+	}).MustWait()
 }
 
 func main() {
+	// Recovers from any panic in MustWait/MustWaitAll, prints to stderr, and exits with process exit code.
+	defer execllel.CatchAndExit()
+
 	ctx := context.Background()
 	cfg := PipelineConfig{
 		MaxConcurrency: 4,
 	}
 
 	fmt.Println("==> Starting Execllel Programmatic Build Pipeline...")
-	if err := RunBuild(ctx, cfg); err != nil {
-		fmt.Fprintf(os.Stderr, "Build failed: %v\n", err)
-		os.Exit(1)
-	}
+	RunBuild(ctx, cfg)
 	fmt.Println("==> Build pipeline completed successfully!")
 }
