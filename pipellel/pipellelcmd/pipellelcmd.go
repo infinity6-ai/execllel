@@ -92,7 +92,7 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 
 	// 1. Mount top-level commands (pipes with no group)
 	for _, pipe := range pipes {
-		if pipe.Group == "" {
+		if pipe.Group == nil {
 			cmd := makePipeCmd(pipe)
 			groupCmds[pipe.Command()] = cmd
 			if pipe.Name != pipe.Command() {
@@ -104,24 +104,25 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 
 	// 2. Mount grouped commands under their parent subgroup
 	for _, pipe := range pipes {
-		if pipe.Group == "" {
+		if pipe.Group == nil {
 			continue
 		}
 
-		grpCmd, exists := groupCmds[pipe.Group]
+		grp := pipe.Group
+		grpCmd, exists := groupCmds[grp.Name]
 		if !exists {
-			desc := pipe.GroupDesc
+			desc := grp.Desc
 			if desc == "" {
-				desc = pipe.Group + " command subgroup"
+				desc = grp.Name + " command subgroup"
 			}
 			grpCmd = &cobra.Command{
-				Use:   pipe.Group,
+				Use:   grp.Name,
 				Short: desc,
 			}
-			groupCmds[pipe.Group] = grpCmd
+			groupCmds[grp.Name] = grpCmd
 			rootCmd.AddCommand(grpCmd)
-		} else if grpCmd.Short == grpCmd.Use && pipe.GroupDesc != "" {
-			grpCmd.Short = pipe.GroupDesc
+		} else if grpCmd.Short == grpCmd.Use && grp.Desc != "" {
+			grpCmd.Short = grp.Desc
 		}
 
 		pipeCmd := makePipeCmd(pipe)

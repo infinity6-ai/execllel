@@ -16,13 +16,15 @@ func TestUnitPipellelcmd_Subgroups(t *testing.T) {
 
 		var ranUnit, ranManual bool
 
+		testGrp := pipellel.NewGroup("test", "Testing pipelines")
+
 		hub.PipeV("unit", func(ctx context.Context, r *execllel.Runner) {
 			ranUnit = true
-		}).WithGroup("test", "Testing pipelines").WithDesc("Run unit tests")
+		}).WithGroup(testGrp).WithDesc("Run unit tests")
 
 		hub.PipeV("manual", func(ctx context.Context, r *execllel.Runner) {
 			ranManual = true
-		}).WithGroup("test", "Testing pipelines").WithDesc("Run manual tests")
+		}).WithGroup(testGrp).WithDesc("Run manual tests")
 
 		hub.PipeV("clean", func(ctx context.Context, r *execllel.Runner) {}).WithDesc("Cleanup")
 
@@ -61,9 +63,11 @@ func TestUnitPipellelcmd_Subgroups(t *testing.T) {
 		hub := pipellel.NewHub()
 
 		var executedTarget string
+		compileGrp := pipellel.NewGroup("compile", "Cross-compilation")
+
 		hub.PipeV("compile-linux-amd64", func(ctx context.Context, r *execllel.Runner) {
 			executedTarget = "compile-linux-amd64"
-		}).WithGroup("compile", "Cross-compilation").WithCmd("linux").WithDesc("Compile Linux")
+		}).WithGroup(compileGrp).WithCmd("linux").WithDesc("Compile Linux")
 
 		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{
 			Use: "app",

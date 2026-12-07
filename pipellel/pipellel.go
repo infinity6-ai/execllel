@@ -16,13 +16,26 @@ type RunFunc func(ctx context.Context, r *execllel.Runner) error
 // Any panic (such as from Must methods) is automatically recovered and treated as an error.
 type RunFuncV func(ctx context.Context, r *execllel.Runner)
 
+// CmdGroup represents a logical CLI command subgroup with a name and description.
+type CmdGroup struct {
+	Name string
+	Desc string
+}
+
+// NewGroup creates a new command subgroup definition.
+func NewGroup(name, desc string) *CmdGroup {
+	return &CmdGroup{
+		Name: name,
+		Desc: desc,
+	}
+}
+
 // Pipe represents a single pipeline target in the DAG.
 type Pipe struct {
 	hub         *Hub
 	Name        string
 	Description string
-	Group       string
-	GroupDesc   string
+	Group       *CmdGroup
 	Cmd         string
 	Run         RunFunc
 	Deps        []string
@@ -78,10 +91,9 @@ func (p *Pipe) WithDesc(desc string) *Pipe {
 	return p
 }
 
-// WithGroup assigns the pipeline to a command subgroup with an optional description.
-func (p *Pipe) WithGroup(group, desc string) *Pipe {
+// WithGroup assigns the pipeline to a command subgroup.
+func (p *Pipe) WithGroup(group *CmdGroup) *Pipe {
 	p.Group = group
-	p.GroupDesc = desc
 	return p
 }
 

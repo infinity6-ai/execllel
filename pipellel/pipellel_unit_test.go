@@ -72,11 +72,13 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 		require.Equal(t, "custom description", p2.Description)
 	})
 
-	t.Run("WithGroup configures pipe Group and GroupDesc", func(t *testing.T) {
+	t.Run("WithGroup configures pipe Group with CmdGroup", func(t *testing.T) {
 		hub := pipellel.NewHub()
-		p := hub.Pipe("grouped-pipe", nil).WithGroup("subgroup", "subgroup description")
-		require.Equal(t, "subgroup", p.Group)
-		require.Equal(t, "subgroup description", p.GroupDesc)
+		grp := pipellel.NewGroup("subgroup", "subgroup description")
+		p := hub.Pipe("grouped-pipe", nil).WithGroup(grp)
+		require.Equal(t, grp, p.Group)
+		require.Equal(t, "subgroup", p.Group.Name)
+		require.Equal(t, "subgroup description", p.Group.Desc)
 	})
 
 	t.Run("WithCmd configures custom CLI command name", func(t *testing.T) {
