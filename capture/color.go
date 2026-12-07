@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"time"
 )
 
 // Palette contains distinct, high-contrast ANSI foreground colors for command IDs.
@@ -24,6 +25,12 @@ var Palette = []string{
 const (
 	// ColorReset resets ANSI styling.
 	ColorReset = "\033[0m"
+
+	// TimestampFormat is the standard date-time format for line prefixes.
+	TimestampFormat = "2006-01-02 15:04:05"
+
+	// ColorTimestamp is the ANSI color code for the timestamp.
+	ColorTimestamp = "\033[90m" // Dim Gray / Bright Black
 
 	// ColorStar is the ANSI color code for the lifecycle marker "*".
 	ColorStar = "\033[33m" // Yellow
@@ -112,6 +119,15 @@ func FormatID(id string, width int, colorize bool) string {
 	}
 	color := ColorForID(id)
 	return fmt.Sprintf("%s%s%s", color, padded, ColorReset)
+}
+
+// FormatTimestamp returns t formatted with TimestampFormat, optionally wrapped in ColorTimestamp.
+func FormatTimestamp(t time.Time, colorize bool) string {
+	ts := t.Format(TimestampFormat)
+	if !colorize {
+		return ts
+	}
+	return fmt.Sprintf("%s%s%s", ColorTimestamp, ts, ColorReset)
 }
 
 // FormatStar returns "*" formatted with color if colorize is true.
