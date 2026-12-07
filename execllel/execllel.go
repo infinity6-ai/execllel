@@ -2,91 +2,185 @@ package execllel
 
 import (
 	"context"
+	"fmt"
+	"io"
+	"os"
 
 	"github.com/infinity6-ai/execllel/capture"
 	"github.com/infinity6-ai/execllel/execpool"
 )
 
-// Re-exported types from execpool.
-type (
-	// Pool manages concurrent process execution.
-	Pool = execpool.Pool
+// Options configures the high-level Runner.
+type Options struct {
+	// MaxConcurrency limits simultaneously running processes (<= 0 means unlimited).
+	MaxConcurrency int
 
-	// Execllel is a backwards-compatible alias for Pool.
-	Execllel = execpool.Pool
+	// PrefixedOutput enables concurrent line capturing with [id:1] and [id:2] stream tags.
+	PrefixedOutput bool
 
-	// Options configures the execution pool.
-	Options = execpool.Options
+	// Output is the destination writer for prefixed lines when PrefixedOutput is true (default: os.Stderr).
+	Output io.Writer
 
-	// Command defines a single command to be executed.
-	Command = execpool.Command
+	// IDWidth sets the minimum column width for padding IDs when PrefixedOutput is true.
+	IDWidth int
 
-	// CommandResult stores the execution outcome of a job.
-	CommandResult = execpool.CommandResult
+	// MaxLineLen sets the maximum line byte length before chunking (0 = default 64KB).
+	MaxLineLen int
 
-	// Job represents a single command execution handle.
-	Job = execpool.Job
+	// BeforeProcess is an optional hook invoked before each command executes.
+	BeforeProcess func(cmd *execpool.Command) error
 
-	// JobStatus describes the current lifecycle state of a job.
-	JobStatus = execpool.JobStatus
-)
-
-// Re-exported status constants from execpool.
-const (
-	StatusPending   = execpool.StatusPending
-	StatusRunning   = execpool.StatusRunning
-	StatusCompleted = execpool.StatusCompleted
-	StatusFailed    = execpool.StatusFailed
-	StatusStopped   = execpool.StatusStopped
-	StatusKilled    = execpool.StatusKilled
-)
-
-// Re-exported capture types.
-type (
-	// Capture manages concurrent line prefixing for multiple command streams.
-	Capture = capture.Capture
-
-	// CaptureOptions configures line capturing and prefixed streaming.
-	CaptureOptions = capture.Options
-)
-
-// New creates a new execution pool bound to ctx with the specified options.
-func New(ctx context.Context, opts Options) *Pool {
-	return execpool.New(ctx, opts)
+	// AfterProcess is an optional hook invoked after each command finishes.
+	AfterProcess func(res *execpool.CommandResult) (ignoreOriginalErr bool, err error)
 }
 
-// Cmd creates a Command initialized with the specified binary and arguments.
-func Cmd(cmd string, args ...string) Command {
+// Runner orchestrates concurrent process execution with optional line-prefixed output streaming.
+type Runner struct {
+	pool    *execpool.Pool
+	capture *capture.Capture
+}
+
+// New creates a new Runner with the specified options.
+func New(ctx context.Context, opts Options) *Runner {
+	var cap *capture.Capture
+	if opts.PrefixedOutput {
+		cap = capture.New(capture.Options{
+			Out:        opts.Output,
+			IDWidth:    opts.IDWidth,
+			MaxLineLen: opts.MaxLineLen,
+		})
+	}
+
+	poolOpts := execpool.Options{
+		MaxConcurrency: opts.MaxConcurrency,
+		BeforeProcess: func(cmd *execpool.Command) error {
+			if cap != nil {
+				if err := cap.AttachCommand(cmd); err != nil {
+					return fmt.Errorf("failed to attach capture: %w", err)
+				}
+			}
+			if opts.BeforeProcess != nil {
+				if err := opts.BeforeProcess(cmd); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+		AfterProcess: func(res *execpool.CommandResult) (bool, error) {
+			if cap != nil && res != nil && res.Command != nil {
+				cap.Done(res.Command.ID)
+			}
+			if opts.AfterProcess != nil {
+				return opts.AfterProcess(res)
+			}
+			return false, nil
+		},
+	}
+
+	return &Runner{
+		pool:    execpool.New(ctx, poolOpts),
+		capture: cap,
+	}
+}
+
+// Run creates and submits a command with the given executable and arguments.
+func (r *Runner) Run(cmd string, args ...string) *execpool.Job {
+	return r.pool.PushCmd(cmd, args...)
+}
+
+// PushCmd creates and submits a command with the given executable and arguments.
+func (r *Runner) PushCmd(cmd string, args ...string) *execpool.Job {
+	return r.pool.PushCmd(cmd, args...)
+}
+
+// Push submits an execpool.Command to the runner.
+func (r *Runner) Push(cmd execpool.Command) *execpool.Job {
+	return r.pool.Push(cmd)
+}
+
+// Wait blocks until all jobs finish or are cancelled. If PrefixedOutput is enabled, it flushes remaining output.
+func (r *Runner) Wait() error {
+	err := r.pool.Wait()
+	if r.capture != nil {
+		_ = r.capture.Close()
+	}
+	return err
+}
+
+// MustWait blocks until all jobs finish and panics if any job failed.
+// On success, it returns the results for all tracked jobs.
+func (r *Runner) MustWait() []*execpool.CommandResult {
+	if err := r.Wait(); err != nil {
+		panic(err)
+	}
+	return r.Results()
+}
+
+// Stop initiates graceful shutdown of all running jobs.
+func (r *Runner) Stop() error {
+	return r.pool.Stop()
+}
+
+// Kill forcefully terminates all running jobs.
+func (r *Runner) Kill() error {
+	return r.pool.Kill()
+}
+
+// Signal broadcasts an OS signal to all running jobs.
+func (r *Runner) Signal(sig os.Signal) error {
+	return r.pool.Signal(sig)
+}
+
+// Close gracefully terminates the pool and flushes any active capture streams.
+func (r *Runner) Close() error {
+	poolErr := r.pool.Close()
+	if r.capture != nil {
+		if capErr := r.capture.Close(); capErr != nil && poolErr == nil {
+			return fmt.Errorf("failed to close capture: %w", capErr)
+		}
+	}
+	if poolErr != nil {
+		return fmt.Errorf("failed to close pool: %w", poolErr)
+	}
+	return nil
+}
+
+// Results returns results for all tracked jobs in order of submission.
+func (r *Runner) Results() []*execpool.CommandResult {
+	return r.pool.Results()
+}
+
+// Pool returns the underlying low-level execpool.Pool.
+func (r *Runner) Pool() *execpool.Pool {
+	return r.pool
+}
+
+// Capture returns the underlying capture instance, if enabled.
+func (r *Runner) Capture() *capture.Capture {
+	return r.capture
+}
+
+// Cmd creates an execpool.Command initialized with executable and arguments.
+func Cmd(cmd string, args ...string) execpool.Command {
 	return execpool.Cmd(cmd, args...)
 }
 
 // WaitAll blocks until all specified jobs complete and returns the first error encountered.
-func WaitAll(jobs ...*Job) error {
+func WaitAll(jobs ...*execpool.Job) error {
 	return execpool.WaitAll(jobs...)
 }
 
 // StopAll sends SIGTERM to all specified jobs and returns the first error encountered.
-func StopAll(jobs ...*Job) error {
+func StopAll(jobs ...*execpool.Job) error {
 	return execpool.StopAll(jobs...)
 }
 
 // KillAll sends SIGKILL to all specified jobs and returns the first error encountered.
-func KillAll(jobs ...*Job) error {
+func KillAll(jobs ...*execpool.Job) error {
 	return execpool.KillAll(jobs...)
 }
 
-// CatchAndExit recovers from any panic occurring within the current goroutine (typically in main).
-// If a panic was triggered:
-//   - If the panic value is an error (such as from MustWait), it prints the error to stderr.
-//     If the error wraps an *exec.ExitError, it exits with the child process exit code; otherwise code 1.
-//   - If the panic value is not an error, it prints the value to stderr and exits with code 1.
-//
-// If no panic occurred, CatchAndExit is a no-op.
+// CatchAndExit recovers from panics in the current goroutine, exiting cleanly without runtime stack traces.
 func CatchAndExit() {
 	execpool.CatchAndExit()
-}
-
-// NewCapture creates a new Capture instance with the provided options.
-func NewCapture(opts CaptureOptions) *Capture {
-	return capture.New(opts)
 }
