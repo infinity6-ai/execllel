@@ -102,15 +102,33 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 		}
 	}
 
-	// 2. Mount grouped commands under their parent subgroup
-	for _, pipe := range pipes {
-		if pipe.Group == nil {
-			continue
+	// resolveGroupCmd returns the *cobra.Command for a CmdGroup, creating and mounting
+	// parent groups recursively up to rootCmd as needed.
+	groupCmdMap := make(map[*pipellel.CmdGroup]*cobra.Command)
+
+	var resolveGroupCmd func(grp *pipellel.CmdGroup) *cobra.Command
+	resolveGroupCmd = func(grp *pipellel.CmdGroup) *cobra.Command {
+		if cmd, ok := groupCmdMap[grp]; ok {
+			return cmd
 		}
 
-		grp := pipe.Group
-		grpCmd, exists := groupCmds[grp.Name]
-		if !exists {
+		var parentCmd *cobra.Command
+		if grp.Parent != nil {
+			parentCmd = resolveGroupCmd(grp.Parent)
+		} else {
+			parentCmd = rootCmd
+		}
+
+		// Check if parentCmd already has a child with Use == grp.Name
+		var grpCmd *cobra.Command
+		for _, c := range parentCmd.Commands() {
+			if c.Use == grp.Name {
+				grpCmd = c
+				break
+			}
+		}
+
+		if grpCmd == nil {
 			desc := grp.Desc
 			if desc == "" {
 				desc = grp.Name + " command subgroup"
@@ -119,12 +137,22 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 				Use:   grp.Name,
 				Short: desc,
 			}
-			groupCmds[grp.Name] = grpCmd
-			rootCmd.AddCommand(grpCmd)
+			parentCmd.AddCommand(grpCmd)
 		} else if grpCmd.Short == grpCmd.Use && grp.Desc != "" {
 			grpCmd.Short = grp.Desc
 		}
 
+		groupCmdMap[grp] = grpCmd
+		return grpCmd
+	}
+
+	// 2. Mount grouped commands under their parent subgroup (supporting arbitrary nesting)
+	for _, pipe := range pipes {
+		if pipe.Group == nil {
+			continue
+		}
+
+		grpCmd := resolveGroupCmd(pipe.Group)
 		pipeCmd := makePipeCmd(pipe)
 		grpCmd.AddCommand(pipeCmd)
 	}

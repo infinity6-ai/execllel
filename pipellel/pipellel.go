@@ -16,10 +16,11 @@ type RunFunc func(ctx context.Context, r *execllel.Runner) error
 // Any panic (such as from Must methods) is automatically recovered and treated as an error.
 type RunFuncV func(ctx context.Context, r *execllel.Runner)
 
-// CmdGroup represents a logical CLI command subgroup with a name and description.
+// CmdGroup represents a logical CLI command subgroup with an optional parent group.
 type CmdGroup struct {
-	Name string
-	Desc string
+	Parent *CmdGroup
+	Name   string
+	Desc   string
 }
 
 // NewGroup creates a new command subgroup definition.
@@ -28,6 +29,21 @@ func NewGroup(name, desc string) *CmdGroup {
 		Name: name,
 		Desc: desc,
 	}
+}
+
+// SubGroup creates a child command subgroup nested under this group.
+func (g *CmdGroup) SubGroup(name, desc string) *CmdGroup {
+	return &CmdGroup{
+		Parent: g,
+		Name:   name,
+		Desc:   desc,
+	}
+}
+
+// WithParent sets the parent group for this command group and returns it for chaining.
+func (g *CmdGroup) WithParent(parent *CmdGroup) *CmdGroup {
+	g.Parent = parent
+	return g
 }
 
 // Pipe represents a single pipeline target in the DAG.

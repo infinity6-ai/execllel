@@ -81,6 +81,16 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 		require.Equal(t, "subgroup description", p.Group.Desc)
 	})
 
+	t.Run("CmdGroup supports hierarchical nesting via SubGroup and WithParent", func(t *testing.T) {
+		root := pipellel.NewGroup("root", "root group")
+		child := root.SubGroup("child", "child group")
+		require.Equal(t, root, child.Parent)
+		require.Equal(t, "child", child.Name)
+
+		grandchild := pipellel.NewGroup("grandchild", "grandchild group").WithParent(child)
+		require.Equal(t, child, grandchild.Parent)
+	})
+
 	t.Run("WithCmd configures custom CLI command name", func(t *testing.T) {
 		hub := pipellel.NewHub()
 		p1 := hub.Pipe("pipe-id", nil)

@@ -82,4 +82,29 @@ func TestUnitPipellelcmd_Subgroups(t *testing.T) {
 		require.NoError(t, rootCmd.Execute())
 		require.Equal(t, "compile-linux-amd64", executedTarget)
 	})
+
+	t.Run("Nested subgroups with Parent support arbitrary depth", func(t *testing.T) {
+		hub := pipellel.NewHub()
+
+		testGrp := pipellel.NewGroup("test", "Testing pipelines")
+		e2eGrp := testGrp.SubGroup("e2e", "E2E testing pipelines")
+
+		var ranAPI bool
+		hub.PipeV("test-e2e-api", func(ctx context.Context, r *execllel.Runner) {
+			ranAPI = true
+		}).WithGroup(e2eGrp).WithCmd("api").WithDesc("Run API E2E tests")
+
+		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{
+			Use: "app",
+		})
+
+		// Should find "app" -> "test" -> "e2e" -> "api"
+		apiCmd, _, err := rootCmd.Find([]string{"test", "e2e", "api"})
+		require.NoError(t, err)
+		require.Equal(t, "api", apiCmd.Name())
+
+		rootCmd.SetArgs([]string{"test", "e2e", "api"})
+		require.NoError(t, rootCmd.Execute())
+		require.True(t, ranAPI)
+	})
 }
