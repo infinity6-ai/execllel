@@ -23,32 +23,32 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 			mu.Unlock()
 		}
 
-		hub.Pipeline("clean", "cleanup", func(ctx context.Context, r *execllel.Runner) error {
+		clean := hub.Pipe("clean", "cleanup", func(ctx context.Context, r *execllel.Runner) error {
 			record("clean")
 			return nil
 		})
 
-		hub.Pipeline("codegen", "gen", func(ctx context.Context, r *execllel.Runner) error {
+		codegen := hub.Pipe("codegen", "gen", func(ctx context.Context, r *execllel.Runner) error {
 			record("codegen")
 			return nil
-		}).DependsOn("clean")
+		}).DependsOn(clean)
 
-		hub.Pipeline("backend", "build backend", func(ctx context.Context, r *execllel.Runner) error {
+		backend := hub.Pipe("backend", "build backend", func(ctx context.Context, r *execllel.Runner) error {
 			record("backend")
 			time.Sleep(10 * time.Millisecond) // Simulate work
 			return nil
-		}).DependsOn("codegen")
+		}).DependsOn(codegen)
 
-		hub.Pipeline("frontend", "build frontend", func(ctx context.Context, r *execllel.Runner) error {
+		frontend := hub.Pipe("frontend", "build frontend", func(ctx context.Context, r *execllel.Runner) error {
 			record("frontend")
 			time.Sleep(10 * time.Millisecond)
 			return nil
-		}).DependsOn("codegen")
+		}).DependsOn(codegen)
 
-		hub.Pipeline("release", "release app", func(ctx context.Context, r *execllel.Runner) error {
+		hub.Pipe("release", "release app", func(ctx context.Context, r *execllel.Runner) error {
 			record("release")
 			return nil
-		}).DependsOn("backend", "frontend")
+		}).DependsOn(backend, frontend)
 
 		err := hub.Run(t.Context(), "release", execllel.Options{}, false)
 		require.NoError(t, err)
@@ -60,6 +60,33 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 		require.Equal(t, 1, executed["backend"])
 		require.Equal(t, 1, executed["frontend"])
 		require.Equal(t, 1, executed["release"])
+	})
+
+	t.Run("DependsOnNames accepts string names", func(t *testing.T) {
+		hub := pipellel.NewHub()
+		var order []string
+		var mu sync.Mutex
+
+		hub.Pipe("step1", "first step", func(ctx context.Context, r *execllel.Runner) error {
+			mu.Lock()
+			order = append(order, "step1")
+			mu.Unlock()
+			return nil
+		})
+
+		hub.Pipe("step2", "second step", func(ctx context.Context, r *execllel.Runner) error {
+			mu.Lock()
+			order = append(order, "step2")
+			mu.Unlock()
+			return nil
+		}).DependsOnNames("step1")
+
+		err := hub.Run(t.Context(), "step2", execllel.Options{}, false)
+		require.NoError(t, err)
+
+		mu.Lock()
+		defer mu.Unlock()
+		require.Equal(t, []string{"step1", "step2"}, order)
 	})
 
 	t.Run("DependsOn accepts direct *Pipe references", func(t *testing.T) {

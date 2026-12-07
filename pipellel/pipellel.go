@@ -25,24 +25,21 @@ type Pipe = Node
 // Pipeline is an alias for Node representing a pipeline target in the DAG.
 type Pipeline = Node
 
-// DependsOn adds prerequisite dependencies to the node.
-// Arguments can be direct *Node references, string pipeline names, or fmt.Stringer.
-func (n *Node) DependsOn(deps ...any) *Node {
+// DependsOn adds prerequisite dependencies using direct *Node pointer references.
+func (n *Node) DependsOn(deps ...*Node) *Node {
 	for _, dep := range deps {
-		switch v := dep.(type) {
-		case *Node:
-			if v != nil && v.Name != "" {
-				n.Deps = append(n.Deps, v.Name)
-			}
-		case string:
-			if v != "" {
-				n.Deps = append(n.Deps, v)
-			}
-		case fmt.Stringer:
-			s := v.String()
-			if s != "" {
-				n.Deps = append(n.Deps, s)
-			}
+		if dep != nil && dep.Name != "" {
+			n.Deps = append(n.Deps, dep.Name)
+		}
+	}
+	return n
+}
+
+// DependsOnNames adds prerequisite dependencies by their pipeline string names.
+func (n *Node) DependsOnNames(names ...string) *Node {
+	for _, name := range names {
+		if name != "" {
+			n.Deps = append(n.Deps, name)
 		}
 	}
 	return n
