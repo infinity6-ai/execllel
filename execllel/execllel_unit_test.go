@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -273,3 +274,94 @@ func TestUnitExecllel_BatchHelpers(t *testing.T) {
 		check(t, testScenario{failOne: true, wantErr: true})
 	})
 }
+
+func TestUnitExecllel_Defaults(t *testing.T) {
+	type testScenario struct {
+		opts       execllel.Options
+		cmd        execpool.Command
+		wantStdout string
+		wantStderr string
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		runner := execllel.New(t.Context(), s.opts)
+		defer func() { _ = runner.Close() }()
+
+		job := runner.Push(s.cmd)
+		require.NoError(t, job.Wait())
+	}
+
+	t.Run("Default Stdout and Stderr are used when command streams are nil", func(t *testing.T) {
+		var outBuf bytes.Buffer
+		var errBuf bytes.Buffer
+
+		check(t, testScenario{
+			opts: execllel.Options{
+				Stdout: &outBuf,
+				Stderr: &errBuf,
+			},
+			cmd: execpool.Command{
+				Cmd: sampleCmd(t, "stream", "--stdout", "stream-out", "--stderr", "stream-err"),
+			},
+		})
+
+		require.Contains(t, outBuf.String(), "stream-out")
+		require.Contains(t, errBuf.String(), "stream-err")
+	})
+
+	t.Run("Default Env is inherited by commands", func(t *testing.T) {
+		var outBuf bytes.Buffer
+
+		check(t, testScenario{
+			opts: execllel.Options{
+				Stdout: &outBuf,
+				Env:    []string{"RUNNER_TEST_VAR=injected-val"},
+			},
+			cmd: execpool.Command{
+				Cmd: sampleCmd(t, "env", "RUNNER_TEST_VAR"),
+			},
+		})
+
+		require.Contains(t, outBuf.String(), "injected-val")
+	})
+
+	t.Run("Default Dir is applied when command Dir is empty", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		var outBuf bytes.Buffer
+
+		check(t, testScenario{
+			opts: execllel.Options{
+				Stdout: &outBuf,
+				Dir:    tmpDir,
+			},
+			cmd: execpool.Command{
+				Cmd: []string{"pwd"},
+			},
+		})
+
+		resolvedTmp, err := filepath.EvalSymlinks(tmpDir)
+		require.NoError(t, err)
+		resolvedOut, err := filepath.EvalSymlinks(strings.TrimSpace(outBuf.String()))
+		require.NoError(t, err)
+		require.Equal(t, resolvedTmp, resolvedOut)
+	})
+
+	t.Run("PrefixedOutput defaults to Stderr when Output is nil", func(t *testing.T) {
+		var errBuf bytes.Buffer
+
+		check(t, testScenario{
+			opts: execllel.Options{
+				PrefixedOutput: true,
+				Stderr:         &errBuf,
+			},
+			cmd: execpool.Command{
+				ID:  "my-job",
+				Cmd: sampleCmd(t, "echo", "prefixed-to-stderr"),
+			},
+		})
+
+		require.Contains(t, errBuf.String(), "my-job 1 - prefixed-to-stderr")
+	})
+}
+

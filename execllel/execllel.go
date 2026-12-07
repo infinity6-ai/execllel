@@ -15,10 +15,22 @@ type Options struct {
 	// MaxConcurrency limits simultaneously running processes (<= 0 means unlimited).
 	MaxConcurrency int
 
+	// Stdout is the default standard output writer for commands when PrefixedOutput is false.
+	Stdout io.Writer
+
+	// Stderr is the default standard error writer for commands when PrefixedOutput is false.
+	Stderr io.Writer
+
+	// Env specifies base environment variables inherited by all commands.
+	Env []string
+
+	// Dir specifies the default working directory for all commands.
+	Dir string
+
 	// PrefixedOutput enables concurrent line capturing with [id:1] and [id:2] stream tags.
 	PrefixedOutput bool
 
-	// Output is the destination writer for prefixed lines when PrefixedOutput is true (default: os.Stderr).
+	// Output is the destination writer for prefixed lines when PrefixedOutput is true (defaults to Stderr, or os.Stderr).
 	Output io.Writer
 
 	// IDWidth sets the minimum column width for padding IDs when PrefixedOutput is true.
@@ -44,8 +56,16 @@ type Runner struct {
 func New(ctx context.Context, opts Options) *Runner {
 	var cap *capture.Capture
 	if opts.PrefixedOutput {
+		out := opts.Output
+		if out == nil {
+			if opts.Stderr != nil {
+				out = opts.Stderr
+			} else {
+				out = os.Stderr
+			}
+		}
 		cap = capture.New(capture.Options{
-			Out:        opts.Output,
+			Out:        out,
 			IDWidth:    opts.IDWidth,
 			MaxLineLen: opts.MaxLineLen,
 		})
@@ -54,11 +74,26 @@ func New(ctx context.Context, opts Options) *Runner {
 	poolOpts := execpool.Options{
 		MaxConcurrency: opts.MaxConcurrency,
 		BeforeProcess: func(cmd *execpool.Command) error {
+			if cmd.Dir == "" && opts.Dir != "" {
+				cmd.Dir = opts.Dir
+			}
+			if len(opts.Env) > 0 {
+				cmd.Env = append(append([]string{}, opts.Env...), cmd.Env...)
+			}
+
 			if cap != nil {
 				if err := cap.AttachCommand(cmd); err != nil {
 					return fmt.Errorf("failed to attach capture: %w", err)
 				}
+			} else {
+				if cmd.Stdout == nil && opts.Stdout != nil {
+					cmd.Stdout = opts.Stdout
+				}
+				if cmd.Stderr == nil && opts.Stderr != nil {
+					cmd.Stderr = opts.Stderr
+				}
 			}
+
 			if opts.BeforeProcess != nil {
 				if err := opts.BeforeProcess(cmd); err != nil {
 					return err
