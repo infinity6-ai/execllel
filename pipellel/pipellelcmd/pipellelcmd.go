@@ -39,10 +39,12 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 	var maxProcs int
 	var color string
 	var failFast bool
+	var skipDeps bool
 
 	rootCmd.PersistentFlags().IntVarP(&maxProcs, "max-procs", "j", 0, "Maximum number of parallel processes (default: host CPUs)")
 	rootCmd.PersistentFlags().StringVar(&color, "color", "auto", "Configure color output (auto, always, never)")
 	rootCmd.PersistentFlags().BoolVar(&failFast, "fast-fail", false, "Abort execution of remaining pipelines if a step fails")
+	rootCmd.PersistentFlags().BoolVar(&skipDeps, "skip-deps", false, "Skip execution of prerequisite pipeline dependencies")
 
 	pipes := hub.All()
 	for _, pipe := range pipes {
@@ -66,6 +68,7 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 				runOpts := pipellel.Options{
 					Target:   targetName,
 					FailFast: failFast,
+					SkipDeps: skipDeps,
 					Options: execllel.Options{
 						MaxConcurrency: maxProcs,
 						PrefixedOutput: true,

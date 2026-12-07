@@ -36,6 +36,9 @@ type Options struct {
 	// FailFast aborts scheduling of unstarted pipelines as soon as any pipeline fails.
 	// In-flight/running pipelines are allowed to complete naturally.
 	FailFast bool
+
+	// SkipDeps executes only the target pipeline without running its prerequisite dependencies.
+	SkipDeps bool
 }
 
 // Hub returns the Hub this pipe belongs to, if any.
@@ -180,7 +183,8 @@ func (e *executeDAG) runPipe(ctx context.Context, name string) error {
 		}
 
 		// Wait for all dependencies concurrently
-		if len(pipe.Deps) > 0 {
+		shouldRunDeps := len(pipe.Deps) > 0 && (!e.opts.SkipDeps || pipe.Run == nil)
+		if shouldRunDeps {
 			var wg sync.WaitGroup
 			var depErrs []error
 			var depMu sync.Mutex

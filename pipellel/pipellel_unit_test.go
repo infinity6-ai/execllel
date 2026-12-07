@@ -150,6 +150,55 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 		require.True(t, executed)
 	})
 
+	t.Run("SkipDeps executes target pipeline without running its dependencies", func(t *testing.T) {
+		hub := pipellel.NewHub()
+		var ranDep, ranTarget bool
+
+		dep := hub.PipeV("upstream", func(ctx context.Context, r *execllel.Runner) {
+			ranDep = true
+		})
+
+		target := hub.PipeV("target", func(ctx context.Context, r *execllel.Runner) {
+			ranTarget = true
+		}).DependsOn(dep)
+
+		err := hub.Run(t.Context(), pipellel.Options{
+			Target:   target.Name,
+			SkipDeps: true,
+		})
+		require.NoError(t, err)
+		require.False(t, ranDep, "upstream dependency must not run when SkipDeps is true")
+		require.True(t, ranTarget, "target must run when SkipDeps is true")
+	})
+
+	t.Run("SkipDeps with composite pipe executes child targets without their upstream dependencies", func(t *testing.T) {
+		hub := pipellel.NewHub()
+		var ranBase, ranT1, ranT2 bool
+
+		base := hub.PipeV("base", func(ctx context.Context, r *execllel.Runner) {
+			ranBase = true
+		})
+
+		t1 := hub.PipeV("t1", func(ctx context.Context, r *execllel.Runner) {
+			ranT1 = true
+		}).DependsOn(base)
+
+		t2 := hub.PipeV("t2", func(ctx context.Context, r *execllel.Runner) {
+			ranT2 = true
+		}).DependsOn(base)
+
+		all := hub.Pipes("all", t1, t2)
+
+		err := hub.Run(t.Context(), pipellel.Options{
+			Target:   all.Name,
+			SkipDeps: true,
+		})
+		require.NoError(t, err)
+		require.False(t, ranBase, "base dependency must not run when SkipDeps is true")
+		require.True(t, ranT1, "child target t1 must run")
+		require.True(t, ranT2, "child target t2 must run")
+	})
+
 	t.Run("PipeV recovers panic as error", func(t *testing.T) {
 		hub := pipellel.NewHub()
 
