@@ -49,9 +49,10 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 	pipes := hub.All()
 
 	makePipeCmd := func(pipe *pipellel.Pipe) *cobra.Command {
+		cmdName := pipe.Command()
 		targetName := pipe.Name
 		cmd := &cobra.Command{
-			Use:   targetName,
+			Use:   cmdName,
 			Short: pipe.Description,
 			RunE: func(cmd *cobra.Command, args []string) error {
 				defer execllel.CatchAndExit()
@@ -93,7 +94,10 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 	for _, pipe := range pipes {
 		if pipe.Group == "" {
 			cmd := makePipeCmd(pipe)
-			groupCmds[pipe.Name] = cmd
+			groupCmds[pipe.Command()] = cmd
+			if pipe.Name != pipe.Command() {
+				groupCmds[pipe.Name] = cmd
+			}
 			rootCmd.AddCommand(cmd)
 		}
 	}

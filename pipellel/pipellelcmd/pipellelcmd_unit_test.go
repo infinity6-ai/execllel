@@ -56,4 +56,26 @@ func TestUnitPipellelcmd_Subgroups(t *testing.T) {
 		require.True(t, ranUnit)
 		require.False(t, ranManual)
 	})
+
+	t.Run("Pipes with WithCmd override CLI command name while executing target by ID", func(t *testing.T) {
+		hub := pipellel.NewHub()
+
+		var executedTarget string
+		hub.PipeV("compile-linux-amd64", func(ctx context.Context, r *execllel.Runner) {
+			executedTarget = "compile-linux-amd64"
+		}).WithGroup("compile", "Cross-compilation").WithCmd("linux").WithDesc("Compile Linux")
+
+		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{
+			Use: "app",
+		})
+
+		// Should find under "compile" -> "linux"
+		compileCmd, _, err := rootCmd.Find([]string{"compile", "linux"})
+		require.NoError(t, err)
+		require.Equal(t, "linux", compileCmd.Name())
+
+		rootCmd.SetArgs([]string{"compile", "linux"})
+		require.NoError(t, rootCmd.Execute())
+		require.Equal(t, "compile-linux-amd64", executedTarget)
+	})
 }

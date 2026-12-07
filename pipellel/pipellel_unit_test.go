@@ -79,6 +79,15 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 		require.Equal(t, "subgroup description", p.GroupDesc)
 	})
 
+	t.Run("WithCmd configures custom CLI command name", func(t *testing.T) {
+		hub := pipellel.NewHub()
+		p1 := hub.Pipe("pipe-id", nil)
+		require.Equal(t, "pipe-id", p1.Command())
+
+		p2 := hub.Pipe("pipe-id-2", nil).WithCmd("custom-cmd")
+		require.Equal(t, "custom-cmd", p2.Command())
+	})
+
 	t.Run("DependsOn accepts direct *Pipe references", func(t *testing.T) {
 		hub := pipellel.NewHub()
 		var order []string

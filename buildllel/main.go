@@ -32,13 +32,13 @@ func main() {
 	}).WithDesc("Print current project version")
 
 	// 4. Test subgroup: unit and manual test suites
-	testUnit := hub.PipeV("unit", func(ctx context.Context, r *execllel.Runner) {
+	testUnit := hub.PipeV("test-unit", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("id:test-unit", "NO_COLOR=1", "go", "test", "-run", "^TestUnit.*$", "./...").MustWait()
-	}).WithGroup("test", "Testing pipelines").WithDesc("Run unit test suite")
+	}).WithGroup("test", "Testing pipelines").WithCmd("unit").WithDesc("Run unit test suite")
 
-	testManual := hub.PipeV("manual", func(ctx context.Context, r *execllel.Runner) {
+	testManual := hub.PipeV("test-manual", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("id:test-manual", "NO_COLOR=1", "go", "test", "-run", "^TestManual.*$", "./...").MustWait()
-	}).WithGroup("test", "Testing pipelines").WithDesc("Run manual test suite")
+	}).WithGroup("test", "Testing pipelines").WithCmd("manual").WithDesc("Run manual test suite")
 
 	// Parent test command: runs both unit and manual in parallel
 	hub.Pipes("test", testUnit, testManual).WithDesc("Run full test suite (unit and manual)")
@@ -57,17 +57,17 @@ func main() {
 	}).DependsOn(verify).WithDesc("Compile local execllel binary into target/bin/")
 
 	// 8. Compile subgroup: cross-compilation targets
-	compileLinux := hub.PipeV("linux", func(ctx context.Context, r *execllel.Runner) {
+	compileLinux := hub.PipeV("compile-linux", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("id:compile-linux", "GOOS=linux", "GOARCH=amd64", "go", "build", "-o", "target/bin/execllel-linux-amd64", ".").MustWait()
-	}).DependsOn(verify).WithGroup("compile", "Cross-compilation pipelines").WithDesc("Compile Linux amd64 binary")
+	}).DependsOn(verify).WithGroup("compile", "Cross-compilation pipelines").WithCmd("linux").WithDesc("Compile Linux amd64 binary")
 
-	compileDarwin := hub.PipeV("darwin", func(ctx context.Context, r *execllel.Runner) {
+	compileDarwin := hub.PipeV("compile-darwin", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("id:compile-darwin", "GOOS=darwin", "GOARCH=arm64", "go", "build", "-o", "target/bin/execllel-darwin-arm64", ".").MustWait()
-	}).DependsOn(verify).WithGroup("compile", "Cross-compilation pipelines").WithDesc("Compile macOS arm64 binary")
+	}).DependsOn(verify).WithGroup("compile", "Cross-compilation pipelines").WithCmd("darwin").WithDesc("Compile macOS arm64 binary")
 
-	compileWindows := hub.PipeV("windows", func(ctx context.Context, r *execllel.Runner) {
+	compileWindows := hub.PipeV("compile-windows", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("id:compile-windows", "GOOS=windows", "GOARCH=amd64", "go", "build", "-o", "target/bin/execllel-windows-amd64.exe", ".").MustWait()
-	}).DependsOn(verify).WithGroup("compile", "Cross-compilation pipelines").WithDesc("Compile Windows amd64 binary")
+	}).DependsOn(verify).WithGroup("compile", "Cross-compilation pipelines").WithCmd("windows").WithDesc("Compile Windows amd64 binary")
 
 	// Parent compile command: runs all 3 cross-compilation targets in parallel
 	hub.Pipes("compile", compileLinux, compileDarwin, compileWindows).WithDesc("Cross-compile binaries for all platforms in parallel")
