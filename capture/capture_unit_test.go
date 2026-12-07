@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/infinity6-ai/execllel/capture"
 	"github.com/infinity6-ai/execllel/execpool"
@@ -22,7 +23,7 @@ func TestUnitCapture_BasicStreaming(t *testing.T) {
 	check := func(t *testing.T, s testScenario) {
 		t.Helper()
 		var outBuf bytes.Buffer
-		cap := capture.New(capture.Options{Out: &outBuf})
+		cap := capture.New(capture.Options{Out: &outBuf, Color: boolPtr(false)})
 		defer func() { _ = cap.Close() }()
 
 		stdout, stderr, err := cap.Attach(s.id)
@@ -73,6 +74,7 @@ func TestUnitCapture_Chunking(t *testing.T) {
 		cap := capture.New(capture.Options{
 			Out:        &outBuf,
 			MaxLineLen: s.maxLen,
+			Color:      boolPtr(false),
 		})
 		defer func() { _ = cap.Close() }()
 
@@ -118,6 +120,7 @@ func TestUnitCapture_Alignment(t *testing.T) {
 		cap := capture.New(capture.Options{
 			Out:     &outBuf,
 			IDWidth: s.idWidth,
+			Color:   boolPtr(false),
 		})
 		defer func() { _ = cap.Close() }()
 
@@ -152,7 +155,7 @@ func TestUnitCapture_AttachCommandAndDoneCommand(t *testing.T) {
 	check := func(t *testing.T, s testScenario) {
 		t.Helper()
 		var outBuf bytes.Buffer
-		cap := capture.New(capture.Options{Out: &outBuf})
+		cap := capture.New(capture.Options{Out: &outBuf, Color: boolPtr(false)})
 		defer func() { _ = cap.Close() }()
 
 		cmd := &execpool.Command{ID: s.cmdID}
@@ -207,3 +210,137 @@ func TestUnitCapture_Closed(t *testing.T) {
 		check(t, testScenario{shouldCloseFirst: true})
 	})
 }
+
+func boolPtr(b bool) *bool {
+	return &b
+}
+
+func TestUnitColor_DetectionAndPalette(t *testing.T) {
+	t.Run("Deterministic ColorForID returns consistent ANSI color", func(t *testing.T) {
+		c1 := capture.ColorForID("task-build")
+		c2 := capture.ColorForID("task-build")
+		require.NotEmpty(t, c1)
+		require.Equal(t, c1, c2)
+	})
+
+	t.Run("FormatID pads without color when disabled", func(t *testing.T) {
+		res := capture.FormatID("job", 6, false)
+		require.Equal(t, "job   ", res)
+	})
+
+	t.Run("FormatID pads and encloses in ANSI color when enabled", func(t *testing.T) {
+		res := capture.FormatID("job", 6, true)
+		color := capture.ColorForID("job")
+		require.Equal(t, color+"job   "+capture.ColorReset, res)
+	})
+
+	t.Run("DetectColor respects NO_COLOR environment variable", func(t *testing.T) {
+		t.Setenv("EXECLLEL_COLOR", "")
+		t.Setenv("NO_COLOR", "1")
+		var buf bytes.Buffer
+		require.False(t, capture.DetectColor(&buf))
+	})
+
+	t.Run("DetectColor respects TERM dumb", func(t *testing.T) {
+		t.Setenv("EXECLLEL_COLOR", "")
+		t.Setenv("NO_COLOR", "")
+		t.Setenv("TERM", "dumb")
+		var buf bytes.Buffer
+		require.False(t, capture.DetectColor(&buf))
+	})
+
+	t.Run("DetectColor respects EXECLLEL_COLOR forced enable", func(t *testing.T) {
+		t.Setenv("EXECLLEL_COLOR", "1")
+		var buf bytes.Buffer
+		require.True(t, capture.DetectColor(&buf))
+	})
+
+	t.Run("DetectColor respects EXECLLEL_COLOR forced disable", func(t *testing.T) {
+		t.Setenv("EXECLLEL_COLOR", "0")
+		var buf bytes.Buffer
+		require.False(t, capture.DetectColor(&buf))
+	})
+}
+
+func TestUnitCapture_ColorStreaming(t *testing.T) {
+	type testScenario struct {
+		colorOpt    *bool
+		expectColor bool
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		var outBuf bytes.Buffer
+		cap := capture.New(capture.Options{
+			Out:     &outBuf,
+			Color:   s.colorOpt,
+			IDWidth: 6,
+		})
+		defer func() { _ = cap.Close() }()
+
+		stdout, _, err := cap.Attach("my-job")
+		require.NoError(t, err)
+
+		_, err = stdout.Write([]byte("colored line\n"))
+		require.NoError(t, err)
+
+		cap.Done("my-job")
+		require.NoError(t, cap.Close())
+
+		out := outBuf.String()
+		if s.expectColor {
+			color := capture.ColorForID("my-job")
+			require.Contains(t, out, color+"my-job"+capture.ColorReset)
+		} else {
+			require.Contains(t, out, "my-job 1 - colored line")
+		}
+	}
+
+	t.Run("Color enabled encloses ID in ANSI color escape codes", func(t *testing.T) {
+		check(t, testScenario{
+			colorOpt:    boolPtr(true),
+			expectColor: true,
+		})
+	})
+
+	t.Run("Color disabled produces plain text IDs", func(t *testing.T) {
+		check(t, testScenario{
+			colorOpt:    boolPtr(false),
+			expectColor: false,
+		})
+	})
+}
+
+func TestUnitCapture_LifecycleLogging(t *testing.T) {
+	t.Run("Started and Completed lifecycle events write formatted lines", func(t *testing.T) {
+		var outBuf bytes.Buffer
+		cap := capture.New(capture.Options{
+			Out:     &outBuf,
+			Color:   boolPtr(false),
+			IDWidth: 8,
+		})
+		defer func() { _ = cap.Close() }()
+
+		cap.Started("stage-1")
+		cap.Skipped("stage-skip")
+
+		start := time.Now().Add(-50 * time.Millisecond)
+		end := time.Now()
+		exitCode := 0
+		res := &execpool.CommandResult{
+			Command:   &execpool.Command{ID: "stage-1"},
+			Status:    execpool.StatusCompleted,
+			ExitCode:  &exitCode,
+			StartTime: &start,
+			EndTime:   &end,
+		}
+		cap.Completed(res)
+
+		out := outBuf.String()
+		require.Contains(t, out, "stage-1")
+		require.Contains(t, out, "* * started\n")
+		require.Contains(t, out, "stage-skip * * skipped\n")
+		require.Contains(t, out, "* * completed (exit: 0, duration: ")
+	})
+}
+

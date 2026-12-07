@@ -56,13 +56,6 @@ func ExecutePlan(ctx context.Context, cmd *cobra.Command, plan *plannedllel.Plan
 	safeOutWriter := &syncWriter{w: cmd.OutOrStdout()}
 	safeErrWriter := &syncWriter{w: cmd.ErrOrStderr()}
 
-	var errMu sync.Mutex
-	printErrLine := func(format string, args ...any) {
-		errMu.Lock()
-		defer errMu.Unlock()
-		fmt.Fprintf(safeErrWriter, format, args...)
-	}
-
 	maxIDLen := 0
 	if flags.WithCapturePrefix || flags.Verbose {
 		for i := range plan.Commands {
@@ -78,7 +71,7 @@ func ExecutePlan(ctx context.Context, cmd *cobra.Command, plan *plannedllel.Plan
 	}
 
 	var cap *capture.Capture
-	if flags.WithCapturePrefix {
+	if flags.WithCapturePrefix || flags.Verbose {
 		cap = capture.New(capture.Options{
 			Out:        safeErrWriter,
 			MaxLineLen: flags.CaptureMaxLine,
@@ -104,8 +97,8 @@ func ExecutePlan(ctx context.Context, cmd *cobra.Command, plan *plannedllel.Plan
 			}
 		}
 
-		if flags.Verbose {
-			printErrLine("%-*s * * started\n", maxIDLen, c.Command.ID)
+		if flags.Verbose && cap != nil {
+			cap.Started(c.Command.ID)
 		}
 
 		if flags.WithCapturePrefix && cap != nil {
@@ -133,34 +126,15 @@ func ExecutePlan(ctx context.Context, cmd *cobra.Command, plan *plannedllel.Plan
 			fastFailMu.Unlock()
 		}
 
-		if flags.WithCapturePrefix && cap != nil && res.Command != nil {
-			cap.Done(res.Command.Command.ID)
-		}
-
-		if flags.Verbose && res.Command != nil {
-			id := res.Command.Command.ID
-			if res.IsSkipped {
-				printErrLine("%-*s * * skipped\n", maxIDLen, id)
-			} else {
-				statusStr := "unknown"
-				exitStr := "none"
-				durStr := "unknown"
-				if res.Result != nil {
-					statusStr = string(res.Result.Status)
-					if res.Result.StartTime != nil && res.Result.EndTime != nil {
-						durStr = res.Result.EndTime.Sub(*res.Result.StartTime).String()
-					}
-					if res.Result.Signal != "" {
-						printErrLine("%-*s * * %s (signal: %s, duration: %s)\n", maxIDLen, id, statusStr, res.Result.Signal, durStr)
-					} else {
-						if res.Result.ExitCode != nil {
-							exitStr = fmt.Sprintf("%d", *res.Result.ExitCode)
-						}
-						printErrLine("%-*s * * %s (exit: %s, duration: %s)\n", maxIDLen, id, statusStr, exitStr, durStr)
-					}
+		if cap != nil && res.Command != nil {
+			if flags.Verbose {
+				if res.IsSkipped {
+					cap.Skipped(res.Command.Command.ID)
 				} else {
-					printErrLine("%-*s * * %s (exit: %s, duration: %s)\n", maxIDLen, id, statusStr, exitStr, durStr)
+					cap.Completed(res.Result)
 				}
+			} else if flags.WithCapturePrefix {
+				cap.Done(res.Command.Command.ID)
 			}
 		}
 		return origIgnore, origErr

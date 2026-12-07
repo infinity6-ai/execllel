@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"sync"
 
 	"github.com/infinity6-ai/execllel/capture"
 	"github.com/infinity6-ai/execllel/execpool"
@@ -45,22 +44,14 @@ type Options struct {
 	// MaxLineLen sets the maximum line byte length before chunking (0 = default 64KB).
 	MaxLineLen int
 
+	// Color explicitly enables or disables ANSI coloring for IDs (nil = auto-detect via TTY and NO_COLOR).
+	Color *bool
+
 	// BeforeProcess is an optional hook invoked before each command executes.
 	BeforeProcess func(cmd *execpool.Command) error
 
 	// AfterProcess is an optional hook invoked after each command finishes.
 	AfterProcess func(res *execpool.CommandResult) (ignoreOriginalErr bool, err error)
-}
-
-type syncWriter struct {
-	mu sync.Mutex
-	w  io.Writer
-}
-
-func (s *syncWriter) Write(p []byte) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.w.Write(p)
 }
 
 // Runner orchestrates concurrent process execution with optional line-prefixed output streaming.
@@ -72,22 +63,9 @@ type Runner struct {
 // New creates a new Runner with the specified options.
 func New(ctx context.Context, opts Options) *Runner {
 	var cap *capture.Capture
-	var safeOut *syncWriter
 	logLifecycle := opts.PrefixedOutput && !opts.SuppressLifecycleLog
 
-	var widthMu sync.Mutex
-	maxIDWidth := opts.IDWidth
-
-	getWidth := func(id string) int {
-		widthMu.Lock()
-		defer widthMu.Unlock()
-		if len(id) > maxIDWidth {
-			maxIDWidth = len(id)
-		}
-		return maxIDWidth
-	}
-
-	if opts.PrefixedOutput || logLifecycle {
+	if opts.PrefixedOutput {
 		out := opts.Output
 		if out == nil {
 			if opts.Stderr != nil {
@@ -96,15 +74,13 @@ func New(ctx context.Context, opts Options) *Runner {
 				out = os.Stderr
 			}
 		}
-		safeOut = &syncWriter{w: out}
 
-		if opts.PrefixedOutput {
-			cap = capture.New(capture.Options{
-				Out:        safeOut,
-				IDWidth:    opts.IDWidth,
-				MaxLineLen: opts.MaxLineLen,
-			})
-		}
+		cap = capture.New(capture.Options{
+			Out:        out,
+			IDWidth:    opts.IDWidth,
+			MaxLineLen: opts.MaxLineLen,
+			Color:      opts.Color,
+		})
 	}
 
 	poolOpts := execpool.Options{
@@ -117,12 +93,8 @@ func New(ctx context.Context, opts Options) *Runner {
 				cmd.Env = append(append([]string{}, opts.Env...), cmd.Env...)
 			}
 
-			if logLifecycle && safeOut != nil {
-				w := getWidth(cmd.ID)
-				if cap != nil {
-					cap.SetIDWidth(w)
-				}
-				fmt.Fprintf(safeOut, "%-*s * * started\n", w, cmd.ID)
+			if logLifecycle && cap != nil {
+				cap.Started(cmd.ID)
 			}
 
 			if cap != nil {
@@ -147,27 +119,10 @@ func New(ctx context.Context, opts Options) *Runner {
 		},
 		AfterProcess: func(res *execpool.CommandResult) (bool, error) {
 			if cap != nil && res != nil && res.Command != nil {
-				cap.Done(res.Command.ID)
-			}
-			if logLifecycle && safeOut != nil && res != nil && res.Command != nil {
-				id := res.Command.ID
-				w := getWidth(id)
-				statusStr := "unknown"
-				durStr := "unknown"
-				if res.Status != "" {
-					statusStr = string(res.Status)
-				}
-				if res.StartTime != nil && res.EndTime != nil {
-					durStr = res.EndTime.Sub(*res.StartTime).String()
-				}
-				if res.Signal != "" {
-					fmt.Fprintf(safeOut, "%-*s * * %s (signal: %s, duration: %s)\n", w, id, statusStr, res.Signal, durStr)
+				if logLifecycle {
+					cap.Completed(res)
 				} else {
-					exitStr := "none"
-					if res.ExitCode != nil {
-						exitStr = fmt.Sprintf("%d", *res.ExitCode)
-					}
-					fmt.Fprintf(safeOut, "%-*s * * %s (exit: %s, duration: %s)\n", w, id, statusStr, exitStr, durStr)
+					cap.Done(res.Command.ID)
 				}
 			}
 			if opts.AfterProcess != nil {

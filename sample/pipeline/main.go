@@ -19,7 +19,7 @@ func RunBuild(ctx context.Context) {
 	// --- Stage 2: Tidy Go module ---
 	runner.Cmd("id:tidy", "go", "mod", "tidy").MustWait()
 
-	testJob := runner.Cmd("id:test", "go", "test", "-run", "^TestUnit.*$", "./...")
+	testJob := runner.Cmd("id:test", "NO_COLOR=1", "go", "test", "-run", "^TestUnit.*$", "./...")
 	lintJob := runner.Cmd("id:lint", "go", "vet", "./...")
 	execllel.MustWaitAll(testJob, lintJob)
 

@@ -23,6 +23,9 @@ type Options struct {
 
 	// IDWidth specifies the column width for padding IDs to align columns.
 	IDWidth int
+
+	// Color explicitly enables or disables ANSI coloring for IDs (nil = auto-detect via TTY and NO_COLOR).
+	Color *bool
 }
 
 type safeWriter struct {
@@ -36,6 +39,10 @@ func (s *safeWriter) Write(p []byte) (int, error) {
 	return s.w.Write(p)
 }
 
+func (s *safeWriter) Unwrap() io.Writer {
+	return s.w
+}
+
 // Capture manages concurrent line prefixing for multiple command streams.
 type Capture struct {
 	opts       Options
@@ -44,6 +51,7 @@ type Capture struct {
 	drainWg    sync.WaitGroup
 	idWidth    int
 	maxLineLen int
+	color      bool
 
 	mu      sync.Mutex
 	writers map[string][]*linewriter.LineWriter
@@ -62,12 +70,20 @@ func New(opts Options) *Capture {
 		chanSize = 1024
 	}
 
+	colorEnabled := false
+	if opts.Color != nil {
+		colorEnabled = *opts.Color
+	} else {
+		colorEnabled = DetectColor(out)
+	}
+
 	c := &Capture{
 		opts:       opts,
 		safeOut:    &safeWriter{w: out},
 		channel:    linewriter.New[string](chanSize),
 		idWidth:    opts.IDWidth,
 		maxLineLen: opts.MaxLineLen,
+		color:      colorEnabled,
 		writers:    make(map[string][]*linewriter.LineWriter),
 	}
 
@@ -100,6 +116,68 @@ func (c *Capture) SetIDWidth(width int) {
 	}
 }
 
+// FormatID formats and pads an ID according to the configured column width and color settings.
+func (c *Capture) FormatID(id string) string {
+	c.mu.Lock()
+	width := c.idWidth
+	if len(id) > width {
+		width = len(id)
+	}
+	color := c.color
+	c.mu.Unlock()
+	return FormatID(id, width, color)
+}
+
+// Started writes a standardized lifecycle start line to the output stream.
+func (c *Capture) Started(id string) {
+	c.SetIDWidth(len(id))
+	tag := c.FormatID(id)
+	msg := fmt.Sprintf("%s * * started\n", tag)
+	_, _ = c.safeOut.Write([]byte(msg))
+}
+
+// Skipped writes a standardized lifecycle skipped line to the output stream.
+func (c *Capture) Skipped(id string) {
+	c.SetIDWidth(len(id))
+	tag := c.FormatID(id)
+	msg := fmt.Sprintf("%s * * skipped\n", tag)
+	_, _ = c.safeOut.Write([]byte(msg))
+}
+
+// Completed writes a standardized lifecycle completion line to the output stream.
+// It automatically closes the command's stream writers before printing.
+func (c *Capture) Completed(res *execpool.CommandResult) {
+	if res == nil || res.Command == nil {
+		return
+	}
+	id := res.Command.ID
+	c.Done(id)
+	c.SetIDWidth(len(id))
+	tag := c.FormatID(id)
+
+	statusStr := "unknown"
+	exitStr := "none"
+	durStr := "unknown"
+
+	if res.Status != "" {
+		statusStr = string(res.Status)
+	}
+	if res.StartTime != nil && res.EndTime != nil {
+		durStr = res.EndTime.Sub(*res.StartTime).String()
+	}
+
+	var msg string
+	if res.Signal != "" {
+		msg = fmt.Sprintf("%s * * %s (signal: %s, duration: %s)\n", tag, statusStr, res.Signal, durStr)
+	} else {
+		if res.ExitCode != nil {
+			exitStr = fmt.Sprintf("%d", *res.ExitCode)
+		}
+		msg = fmt.Sprintf("%s * * %s (exit: %s, duration: %s)\n", tag, statusStr, exitStr, durStr)
+	}
+	_, _ = c.safeOut.Write([]byte(msg))
+}
+
 // Attach creates and returns prefixed stdout and stderr line writers for the given command ID.
 func (c *Capture) Attach(id string) (stdout io.Writer, stderr io.Writer, err error) {
 	c.mu.Lock()
@@ -114,13 +192,14 @@ func (c *Capture) Attach(id string) (stdout io.Writer, stderr io.Writer, err err
 		maxArgs = []int{c.maxLineLen}
 	}
 
-	width := c.idWidth
-	if len(id) > width {
-		width = len(id)
+	if len(id) > c.idWidth {
+		c.idWidth = len(id)
 	}
+	width := c.idWidth
 
-	outTag := fmt.Sprintf("%-*s 1", width, id)
-	errTag := fmt.Sprintf("%-*s 2", width, id)
+	formattedID := FormatID(id, width, c.color)
+	outTag := fmt.Sprintf("%s 1", formattedID)
+	errTag := fmt.Sprintf("%s 2", formattedID)
 
 	outWriter, err := c.channel.NewWriter(outTag, maxArgs...)
 	if err != nil {
