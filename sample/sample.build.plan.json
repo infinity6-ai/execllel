@@ -1,0 +1,65 @@
+{
+  "name": "Execllel Build Pipeline",
+  "max_concurrency": 4,
+  "commands": [
+    {
+      "command": {
+        "id": "clean",
+        "cmd": ["rm", "-rf", "bin/", "target/"]
+      },
+      "dependencies": ["-"]
+    },
+    {
+      "command": {
+        "id": "tidy",
+        "cmd": ["go", "mod", "tidy"]
+      },
+      "dependencies": ["clean"]
+    },
+    {
+      "command": {
+        "id": "test-unit",
+        "cmd": ["go", "test", "-run", "^TestUnit.*$", "./..."]
+      },
+      "dependencies": ["tidy"]
+    },
+    {
+      "command": {
+        "id": "lint",
+        "cmd": ["go", "vet", "./..."]
+      },
+      "dependencies": ["tidy"]
+    },
+    {
+      "command": {
+        "id": "build-linux-amd64",
+        "cmd": ["go", "build", "-o", "bin/execllel-linux-amd64", "."],
+        "env": ["GOOS=linux", "GOARCH=amd64"]
+      },
+      "dependencies": ["test-unit", "lint"]
+    },
+    {
+      "command": {
+        "id": "build-darwin-arm64",
+        "cmd": ["go", "build", "-o", "bin/execllel-darwin-arm64", "."],
+        "env": ["GOOS=darwin", "GOARCH=arm64"]
+      },
+      "dependencies": ["test-unit", "lint"]
+    },
+    {
+      "command": {
+        "id": "build-windows-amd64",
+        "cmd": ["go", "build", "-o", "bin/execllel-windows-amd64.exe", "."],
+        "env": ["GOOS=windows", "GOARCH=amd64"]
+      },
+      "dependencies": ["test-unit", "lint"]
+    },
+    {
+      "command": {
+        "id": "package",
+        "cmd": ["ls", "-lh", "bin/"]
+      },
+      "dependencies": ["build-linux-amd64", "build-darwin-arm64", "build-windows-amd64"]
+    }
+  ]
+}
