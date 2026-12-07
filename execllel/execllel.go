@@ -8,6 +8,7 @@ import (
 
 	"github.com/infinity6-ai/execllel/capture"
 	"github.com/infinity6-ai/execllel/execpool"
+	"github.com/infinity6-ai/execllel/internal/errutil"
 )
 
 // Options configures the high-level Runner.
@@ -145,9 +146,7 @@ func (r *Runner) Wait() error {
 // MustWait blocks until all jobs finish and panics if any job failed.
 // On success, it returns the results for all tracked jobs.
 func (r *Runner) MustWait() []*execpool.CommandResult {
-	if err := r.Wait(); err != nil {
-		panic(err)
-	}
+	errutil.Check(r.Wait())
 	return r.Results()
 }
 
@@ -235,3 +234,24 @@ func MustKillAll(jobs ...*execpool.Job) {
 func CatchAndExit() {
 	execpool.CatchAndExit()
 }
+
+// Check panics if err is not nil.
+func Check(err error) {
+	errutil.Check(err)
+}
+
+// Checkf panics with a formatted error message if err is not nil.
+func Checkf(err error, format string, args ...any) {
+	errutil.Checkf(err, format, args...)
+}
+
+// Must returns val if err is nil, or panics with err if err is not nil.
+func Must[T any](val T, err error) T {
+	return errutil.Must(val, err)
+}
+
+// Must2 returns (v1, v2) if err is nil, or panics with err if err is not nil.
+func Must2[T1, T2 any](v1 T1, v2 T2, err error) (T1, T2) {
+	return errutil.Must2(v1, v2, err)
+}
+

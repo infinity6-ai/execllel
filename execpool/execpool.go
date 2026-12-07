@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/infinity6-ai/execllel/internal/errutil"
 )
 
 // Options configures the execution pool.
@@ -508,9 +510,7 @@ func (p *Pool) Wait() error {
 // If any job encounters an unignored error, MustWait panics with that error.
 // On success, it returns results for all tracked jobs in order of submission.
 func (p *Pool) MustWait() []*CommandResult {
-	if err := p.Wait(); err != nil {
-		panic(err)
-	}
+	errutil.Check(p.Wait())
 	return p.Results()
 }
 

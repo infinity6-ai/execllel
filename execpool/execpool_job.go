@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"sync"
 	"time"
+
+	"github.com/infinity6-ai/execllel/internal/errutil"
 )
 
 // JobStatus describes the current lifecycle state of a job.
@@ -114,9 +116,7 @@ func (j *Job) Wait() error {
 // If the job encounters an error, MustWait panics with that error.
 // On success, it returns the *CommandResult.
 func (j *Job) MustWait() *CommandResult {
-	if err := j.Wait(); err != nil {
-		panic(err)
-	}
+	errutil.Check(j.Wait())
 	res, _ := j.Result()
 	return res
 }
@@ -237,9 +237,7 @@ func KillAll(jobs ...*Job) error {
 // MustWaitAll blocks until all specified jobs complete and panics if any job returns an error.
 // On success, it returns results for all specified jobs.
 func MustWaitAll(jobs ...*Job) []*CommandResult {
-	if err := WaitAll(jobs...); err != nil {
-		panic(err)
-	}
+	errutil.Check(WaitAll(jobs...))
 	res := make([]*CommandResult, len(jobs))
 	for i, j := range jobs {
 		r, _ := j.Result()
@@ -250,16 +248,12 @@ func MustWaitAll(jobs ...*Job) []*CommandResult {
 
 // MustStopAll sends SIGTERM to all specified jobs and panics if any error occurs.
 func MustStopAll(jobs ...*Job) {
-	if err := StopAll(jobs...); err != nil {
-		panic(err)
-	}
+	errutil.Check(StopAll(jobs...))
 }
 
 // MustKillAll sends SIGKILL to all specified jobs and panics if any error occurs.
 func MustKillAll(jobs ...*Job) {
-	if err := KillAll(jobs...); err != nil {
-		panic(err)
-	}
+	errutil.Check(KillAll(jobs...))
 }
 
 

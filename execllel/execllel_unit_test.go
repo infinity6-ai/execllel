@@ -420,3 +420,53 @@ func TestUnitExecllel_Defaults(t *testing.T) {
 	})
 }
 
+func TestUnitExecllel_ErrutilHelpers(t *testing.T) {
+	type testScenario struct {
+		name      string
+		fn        func()
+		wantPanic bool
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		if s.wantPanic {
+			require.Panics(t, s.fn)
+		} else {
+			require.NotPanics(t, s.fn)
+		}
+	}
+
+	t.Run("Check does not panic on nil error", func(t *testing.T) {
+		check(t, testScenario{
+			fn:        func() { execllel.Check(nil) },
+			wantPanic: false,
+		})
+	})
+
+	t.Run("Check panics on non-nil error", func(t *testing.T) {
+		check(t, testScenario{
+			fn:        func() { execllel.Check(fmt.Errorf("fatal")) },
+			wantPanic: true,
+		})
+	})
+
+	t.Run("Checkf panics with format", func(t *testing.T) {
+		check(t, testScenario{
+			fn:        func() { execllel.Checkf(fmt.Errorf("base"), "context %s", "details") },
+			wantPanic: true,
+		})
+	})
+
+	t.Run("Must returns value on nil error", func(t *testing.T) {
+		val := execllel.Must("hello", nil)
+		require.Equal(t, "hello", val)
+	})
+
+	t.Run("Must2 returns values on nil error", func(t *testing.T) {
+		v1, v2 := execllel.Must2("one", 2, nil)
+		require.Equal(t, "one", v1)
+		require.Equal(t, 2, v2)
+	})
+}
+
+

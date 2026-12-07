@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/infinity6-ai/execllel/execpool"
+	"github.com/infinity6-ai/execllel/internal/errutil"
 )
 
 // ErrSkip can be returned by BeforeProcess to cleanly skip command execution without treating it as an error.
@@ -230,8 +231,6 @@ func Run(ctx context.Context, plan *Plan) error {
 // MustRun executes the plan to completion, blocking until all tasks finish or are cancelled.
 // If an unignored execution or DAG error occurs, MustRun panics with that error.
 func MustRun(ctx context.Context, plan *Plan) {
-	if err := Run(ctx, plan); err != nil {
-		panic(err)
-	}
+	errutil.Check(Run(ctx, plan))
 }
 
