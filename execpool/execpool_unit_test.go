@@ -1317,6 +1317,11 @@ func TestUnitCommand_WithBuilders(t *testing.T) {
 		require.Equal(t, &combinedBuf, cmd.Stdout)
 		require.Equal(t, &combinedBuf, cmd.Stderr)
 	})
+
+	t.Run("WithId sets command ID identically to WithID", func(t *testing.T) {
+		cmd := execpool.Cmd("ls").WithId("alias-id")
+		require.Equal(t, "alias-id", cmd.ID)
+	})
 }
 
 

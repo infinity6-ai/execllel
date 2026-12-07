@@ -58,6 +58,11 @@ func (c Command) WithID(id string) Command {
 	return c
 }
 
+// WithId sets the command identifier (alias for WithID).
+func (c Command) WithId(id string) Command {
+	return c.WithID(id)
+}
+
 // WithName sets the command name.
 func (c Command) WithName(name string) Command {
 	c.Name = name
