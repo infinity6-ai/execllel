@@ -365,7 +365,7 @@ func TestUnitCapture_LifecycleLogging(t *testing.T) {
 }
 
 func TestUnitCapture_Timestamp(t *testing.T) {
-	t.Run("FormatTimestamp formats date and time in UTC with milliseconds and blue color", func(t *testing.T) {
+	t.Run("FormatTimestamp formats date and time in UTC with milliseconds and dim gray color", func(t *testing.T) {
 		tm := time.Date(2025, 12, 7, 9, 32, 22, 123000000, time.UTC)
 		plain := capture.FormatTimestamp(tm, false)
 		require.Equal(t, "2025-12-07T09:32:22.123Z", plain)
@@ -385,7 +385,7 @@ func TestUnitCapture_Timestamp(t *testing.T) {
 		var outBuf bytes.Buffer
 		cap := capture.New(capture.Options{
 			Out:   &outBuf,
-			Color: boolPtr(false),
+			Color: boolPtr(true),
 		})
 		defer func() { _ = cap.Close() }()
 
@@ -399,7 +399,8 @@ func TestUnitCapture_Timestamp(t *testing.T) {
 		require.NoError(t, cap.Close())
 
 		line := outBuf.String()
-		require.Regexp(t, `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z ts-job 1 - message with timestamp`, line)
+		require.Contains(t, line, capture.ColorTimestamp+"20")
+		require.Contains(t, line, "Z"+capture.ColorReset)
 	})
 }
 

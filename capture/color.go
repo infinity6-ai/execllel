@@ -29,8 +29,8 @@ const (
 	// TimestampFormat is the standard ISO 8601 UTC date-time format with millisecond precision.
 	TimestampFormat = "2006-01-02T15:04:05.000Z"
 
-	// ColorTimestamp is the ANSI color code for the timestamp (Blue).
-	ColorTimestamp = "\033[34m" // Blue
+	// ColorTimestamp is the ANSI color code for the timestamp (Dim Gray / Bright Black).
+	ColorTimestamp = "\033[90m" // Dim Gray / Bright Black
 
 	// ColorStar is the ANSI color code for the lifecycle marker "*".
 	ColorStar = "\033[33m" // Yellow
