@@ -63,33 +63,6 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 		require.Equal(t, 1, executed["release"])
 	})
 
-	t.Run("DependsOnNames accepts string names", func(t *testing.T) {
-		hub := pipellel.NewHub()
-		var order []string
-		var mu sync.Mutex
-
-		hub.Pipe("step1", "first step", func(ctx context.Context, r *execllel.Runner) error {
-			mu.Lock()
-			order = append(order, "step1")
-			mu.Unlock()
-			return nil
-		})
-
-		p2 := hub.Pipe("step2", "second step", func(ctx context.Context, r *execllel.Runner) error {
-			mu.Lock()
-			order = append(order, "step2")
-			mu.Unlock()
-			return nil
-		}).DependsOnNames("step1")
-
-		err := p2.Execute(t.Context())
-		require.NoError(t, err)
-
-		mu.Lock()
-		defer mu.Unlock()
-		require.Equal(t, []string{"step1", "step2"}, order)
-	})
-
 	t.Run("DependsOn accepts direct *Pipe references", func(t *testing.T) {
 		hub := pipellel.NewHub()
 		var order []string

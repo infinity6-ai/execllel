@@ -37,12 +37,12 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 	rootCmd.PersistentFlags().StringVar(&color, "color", "auto", "Configure color output (auto, always, never)")
 	rootCmd.PersistentFlags().BoolVar(&failFast, "fast-fail", false, "Abort execution of remaining pipelines if a step fails")
 
-	nodes := hub.Nodes()
-	for _, node := range nodes {
-		targetName := node.Name
+	pipes := hub.Pipes()
+	for _, pipe := range pipes {
+		targetName := pipe.Name
 		cmd := &cobra.Command{
 			Use:   targetName,
-			Short: node.Description,
+			Short: pipe.Description,
 			RunE: func(cmd *cobra.Command, args []string) error {
 				defer execllel.CatchAndExit()
 
@@ -70,8 +70,8 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 			},
 		}
 
-		if len(node.Deps) > 0 {
-			cmd.Long = node.Description + "\n\nRequires: " + strings.Join(node.Deps, ", ")
+		if len(pipe.Deps) > 0 {
+			cmd.Long = pipe.Description + "\n\nRequires: " + strings.Join(pipe.Deps, ", ")
 		}
 
 		rootCmd.AddCommand(cmd)

@@ -9,27 +9,21 @@ import (
 	"github.com/infinity6-ai/execllel/execllel"
 )
 
-// RunFunc defines the execution logic for a pipeline node returning an error.
+// RunFunc defines the execution logic for a pipeline returning an error.
 type RunFunc func(ctx context.Context, r *execllel.Runner) error
 
-// RunFuncV defines the execution logic for a void pipeline node without returning an error.
+// RunFuncV defines the execution logic for a void pipeline without returning an error.
 // Any panic (such as from Must methods) is automatically recovered and treated as an error.
 type RunFuncV func(ctx context.Context, r *execllel.Runner)
 
-// Node represents a single target in the DAG.
-type Node struct {
+// Pipe represents a single pipeline target in the DAG.
+type Pipe struct {
 	hub         *Hub
 	Name        string
 	Description string
 	Run         RunFunc
 	Deps        []string
 }
-
-// Pipe is an alias for Node representing a pipeline target in the DAG.
-type Pipe = Node
-
-// Pipeline is an alias for Node representing a pipeline target in the DAG.
-type Pipeline = Node
 
 // Options configures DAG execution in pipellel.
 // It embeds execllel.Options, inheriting all concurrency, stream, logging, and environment settings.
@@ -44,76 +38,66 @@ type Options struct {
 	FailFast bool
 }
 
-// Hub returns the Hub this node belongs to, if any.
-func (n *Node) Hub() *Hub {
-	return n.hub
+// Hub returns the Hub this pipe belongs to, if any.
+func (p *Pipe) Hub() *Hub {
+	return p.hub
 }
 
-// Execute runs this pipeline node and its prerequisite dependencies.
-func (n *Node) Execute(ctx context.Context, opts ...Options) error {
+// Execute runs this pipeline target and its prerequisite dependencies.
+func (p *Pipe) Execute(ctx context.Context, opts ...Options) error {
 	var opt Options
 	if len(opts) > 0 {
 		opt = opts[0]
 	}
-	opt.Target = n.Name
-	if n.hub != nil {
-		return n.hub.Run(ctx, opt)
+	opt.Target = p.Name
+	if p.hub != nil {
+		return p.hub.Run(ctx, opt)
 	}
-	return fmt.Errorf("node %s is not attached to a hub", n.Name)
+	return fmt.Errorf("pipe %s is not attached to a hub", p.Name)
 }
 
-// DependsOn adds prerequisite dependencies using direct *Node pointer references.
-func (n *Node) DependsOn(deps ...*Node) *Node {
+// DependsOn adds prerequisite dependencies using direct *Pipe pointer references.
+func (p *Pipe) DependsOn(deps ...*Pipe) *Pipe {
 	for _, dep := range deps {
 		if dep != nil {
-			n.Deps = append(n.Deps, dep.Name)
+			p.Deps = append(p.Deps, dep.Name)
 		}
 	}
-	return n
+	return p
 }
 
-// DependsOnNames adds prerequisite dependencies by their pipeline string names.
-func (n *Node) DependsOnNames(names ...string) *Node {
-	for _, name := range names {
-		if name != "" {
-			n.Deps = append(n.Deps, name)
-		}
-	}
-	return n
-}
-
-// Hub manages a registry of DAG nodes and their execution.
+// Hub manages a registry of DAG pipelines and their execution.
 type Hub struct {
 	mu    sync.RWMutex
-	nodes map[string]*Node
+	pipes map[string]*Pipe
 }
 
 // NewHub creates a new pipeline registry.
 func NewHub() *Hub {
 	return &Hub{
-		nodes: make(map[string]*Node),
+		pipes: make(map[string]*Pipe),
 	}
 }
 
-// Pipe registers a new pipeline node in the DAG.
-func (h *Hub) Pipe(name, desc string, run RunFunc) *Node {
+// Pipe registers a new pipeline in the DAG.
+func (h *Hub) Pipe(name, desc string, run RunFunc) *Pipe {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	n := &Node{
+	p := &Pipe{
 		hub:         h,
 		Name:        name,
 		Description: desc,
 		Run:         run,
 	}
-	h.nodes[name] = n
-	return n
+	h.pipes[name] = p
+	return p
 }
 
-// PipeV registers a new void pipeline node in the DAG.
+// PipeV registers a new void pipeline in the DAG.
 // It allows writing pipeline logic using Must methods without explicit return statements.
 // Any panic during execution is caught and treated as a pipeline error.
-func (h *Hub) PipeV(name, desc string, run RunFuncV) *Node {
+func (h *Hub) PipeV(name, desc string, run RunFuncV) *Pipe {
 	return h.Pipe(name, desc, func(ctx context.Context, r *execllel.Runner) (err error) {
 		defer func() {
 			if rec := recover(); rec != nil {
@@ -129,26 +113,26 @@ func (h *Hub) PipeV(name, desc string, run RunFuncV) *Node {
 	})
 }
 
-// Nodes returns a list of all registered nodes.
-func (h *Hub) Nodes() []*Node {
+// Pipes returns a list of all registered pipes in the Hub.
+func (h *Hub) Pipes() []*Pipe {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	list := make([]*Node, 0, len(h.nodes))
-	for _, n := range h.nodes {
-		list = append(list, n)
+	list := make([]*Pipe, 0, len(h.pipes))
+	for _, p := range h.pipes {
+		list = append(list, p)
 	}
 	return list
 }
 
-// Get Node retrieves a specific node by name.
-func (h *Hub) Get(name string) (*Node, bool) {
+// Get retrieves a specific pipe by name.
+func (h *Hub) Get(name string) (*Pipe, bool) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	n, ok := h.nodes[name]
-	return n, ok
+	p, ok := h.pipes[name]
+	return p, ok
 }
 
-// executeDAG manages the concurrent execution of nodes while respecting dependencies.
+// executeDAG manages the concurrent execution of pipelines while respecting dependencies.
 type executeDAG struct {
 	hub    *Hub
 	opts   Options
@@ -158,7 +142,7 @@ type executeDAG struct {
 	failed bool
 }
 
-func (e *executeDAG) runNode(ctx context.Context, name string) error {
+func (e *executeDAG) runPipe(ctx context.Context, name string) error {
 	e.mu.Lock()
 	if e.opts.FailFast && e.failed {
 		e.mu.Unlock()
@@ -170,7 +154,7 @@ func (e *executeDAG) runNode(ctx context.Context, name string) error {
 		e.done[name] = ch
 		e.mu.Unlock()
 
-		node, ok := e.hub.Get(name)
+		pipe, ok := e.hub.Get(name)
 		if !ok {
 			e.mu.Lock()
 			err := fmt.Errorf("unknown pipeline: %s", name)
@@ -182,16 +166,16 @@ func (e *executeDAG) runNode(ctx context.Context, name string) error {
 		}
 
 		// Wait for all dependencies concurrently
-		if len(node.Deps) > 0 {
+		if len(pipe.Deps) > 0 {
 			var wg sync.WaitGroup
 			var depErrs []error
 			var depMu sync.Mutex
 
-			for _, dep := range node.Deps {
+			for _, dep := range pipe.Deps {
 				wg.Add(1)
 				go func(d string) {
 					defer wg.Done()
-					if err := e.runNode(ctx, d); err != nil {
+					if err := e.runPipe(ctx, d); err != nil {
 						depMu.Lock()
 						depErrs = append(depErrs, err)
 						depMu.Unlock()
@@ -222,11 +206,11 @@ func (e *executeDAG) runNode(ctx context.Context, name string) error {
 		}
 		e.mu.Unlock()
 
-		// Run node logic: once started, a running pipe is NEVER stopped!
+		// Run pipe logic: once started, a running pipe is NEVER stopped!
 		var runErr error
-		if node.Run != nil {
+		if pipe.Run != nil {
 			runner := execllel.New(ctx, e.opts.Options)
-			runErr = node.Run(ctx, runner)
+			runErr = pipe.Run(ctx, runner)
 			_ = runner.Close() // Ensure streams are flushed
 		}
 
@@ -263,5 +247,5 @@ func (h *Hub) Run(ctx context.Context, opts Options) error {
 		done: make(map[string]chan struct{}),
 		errs: make(map[string]error),
 	}
-	return dag.runNode(ctx, opts.Target)
+	return dag.runPipe(ctx, opts.Target)
 }
