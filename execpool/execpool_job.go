@@ -40,6 +40,61 @@ type Command struct {
 	Timeout time.Duration `json:"timeout,omitempty"`
 }
 
+// WithDir sets the working directory for the command.
+func (c Command) WithDir(dir string) Command {
+	c.Dir = dir
+	return c
+}
+
+// WithEnv appends environment variables (KEY=VAL) to the command.
+func (c Command) WithEnv(env ...string) Command {
+	c.Env = append(c.Env, env...)
+	return c
+}
+
+// WithID sets the command identifier.
+func (c Command) WithID(id string) Command {
+	c.ID = id
+	return c
+}
+
+// WithName sets the command name.
+func (c Command) WithName(name string) Command {
+	c.Name = name
+	return c
+}
+
+// WithTimeout sets a maximum execution timeout for the command.
+func (c Command) WithTimeout(timeout time.Duration) Command {
+	c.Timeout = timeout
+	return c
+}
+
+// WithStdout sets a custom standard output writer for the command.
+func (c Command) WithStdout(w io.Writer) Command {
+	c.Stdout = w
+	return c
+}
+
+// WithStderr sets a custom standard error writer for the command.
+func (c Command) WithStderr(w io.Writer) Command {
+	c.Stderr = w
+	return c
+}
+
+// WithOutput sets a custom writer for both standard output and standard error.
+func (c Command) WithOutput(w io.Writer) Command {
+	c.Stdout = w
+	c.Stderr = w
+	return c
+}
+
+// WithArgs appends additional arguments to the command.
+func (c Command) WithArgs(args ...string) Command {
+	c.Cmd = append(c.Cmd, args...)
+	return c
+}
+
 // CommandResult stores the execution outcome of a job.
 type CommandResult struct {
 	Command    *Command   `json:"command"`

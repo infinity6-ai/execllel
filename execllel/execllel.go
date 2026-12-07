@@ -155,6 +155,12 @@ func (r *Runner) Cmd(cmd string, args ...string) *execpool.Job {
 	return r.pool.Cmd(cmd, args...)
 }
 
+// Command creates an unsubmitted execpool.Command with smart ID and env var parsing,
+// which can be customized with WithDir, WithEnv, WithTimeout, etc. before submitting via Push.
+func (r *Runner) Command(cmd string, args ...string) execpool.Command {
+	return execpool.Cmd(cmd, args...)
+}
+
 // Push submits an execpool.Command to the runner.
 func (r *Runner) Push(cmd execpool.Command) *execpool.Job {
 	return r.pool.Push(cmd)

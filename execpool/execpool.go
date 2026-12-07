@@ -158,6 +158,11 @@ func (p *Pool) Cmd(cmd string, args ...string) *Job {
 	return p.Push(Cmd(cmd, args...))
 }
 
+// Command creates an unsubmitted Command from the given arguments, ready to be customized with WithDir, WithEnv, etc.
+func (p *Pool) Command(cmd string, args ...string) Command {
+	return Cmd(cmd, args...)
+}
+
 // Push submits a command to the pool and returns a Job handle.
 func (p *Pool) Push(cmd Command) *Job {
 	p.mu.Lock()

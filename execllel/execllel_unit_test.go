@@ -619,6 +619,26 @@ func TestUnitRunner_MaxConcurrencyDefaults(t *testing.T) {
 	})
 }
 
+func TestUnitRunner_CommandBuilder(t *testing.T) {
+	t.Run("Command builder with WithDir and WithEnv executed via Push", func(t *testing.T) {
+		runner := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = runner.Close() }()
+
+		tmpDir := t.TempDir()
+		cmd := runner.Command("id:builder-test", "FOO=bar", "go", "version").
+			WithDir(tmpDir).
+			WithEnv("EXTRA=env")
+
+		require.Equal(t, "builder-test", cmd.ID)
+		require.Equal(t, tmpDir, cmd.Dir)
+		require.Contains(t, cmd.Env, "FOO=bar")
+		require.Contains(t, cmd.Env, "EXTRA=env")
+
+		job := runner.Push(cmd)
+		require.NoError(t, job.Wait())
+	})
+}
+
 
 
 

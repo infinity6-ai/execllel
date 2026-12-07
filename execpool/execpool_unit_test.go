@@ -1288,6 +1288,37 @@ func TestUnitExecpool_MaxConcurrencyDefaults(t *testing.T) {
 	})
 }
 
+func TestUnitCommand_WithBuilders(t *testing.T) {
+	t.Run("Fluent With builders configure all Command properties", func(t *testing.T) {
+		var outBuf, errBuf bytes.Buffer
+		cmd := execpool.Cmd("echo", "hello").
+			WithID("custom-id").
+			WithName("custom-name").
+			WithDir("/tmp").
+			WithEnv("FOO=bar", "BAZ=qux").
+			WithTimeout(10 * time.Second).
+			WithStdout(&outBuf).
+			WithStderr(&errBuf).
+			WithArgs("world")
+
+		require.Equal(t, "custom-id", cmd.ID)
+		require.Equal(t, "custom-name", cmd.Name)
+		require.Equal(t, "/tmp", cmd.Dir)
+		require.Equal(t, []string{"FOO=bar", "BAZ=qux"}, cmd.Env)
+		require.Equal(t, 10*time.Second, cmd.Timeout)
+		require.Equal(t, &outBuf, cmd.Stdout)
+		require.Equal(t, &errBuf, cmd.Stderr)
+		require.Equal(t, []string{"echo", "hello", "world"}, cmd.Cmd)
+	})
+
+	t.Run("WithOutput sets both Stdout and Stderr", func(t *testing.T) {
+		var combinedBuf bytes.Buffer
+		cmd := execpool.Cmd("ls").WithOutput(&combinedBuf)
+		require.Equal(t, &combinedBuf, cmd.Stdout)
+		require.Equal(t, &combinedBuf, cmd.Stderr)
+	})
+}
+
 
 
 
