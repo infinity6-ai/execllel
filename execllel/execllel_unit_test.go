@@ -153,6 +153,44 @@ func TestUnitExecllel_RunnerPrefixedOutput(t *testing.T) {
 	})
 }
 
+func TestUnitExecllel_PrefixedConstructor(t *testing.T) {
+	type testScenario struct {
+		name       string
+		opts       execllel.Options
+		jobID      string
+		cmdArgs    []string
+		wantPrefix string
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		var errBuf bytes.Buffer
+		s.opts.Stderr = &errBuf
+
+		runner := execllel.Prefixed(t.Context(), s.opts)
+		defer func() { _ = runner.Close() }()
+
+		require.NotNil(t, runner.Capture())
+
+		job := runner.Push(execpool.Command{
+			ID:  s.jobID,
+			Cmd: sampleCmd(t, s.cmdArgs...),
+		})
+		require.NoError(t, job.Wait())
+		require.NoError(t, runner.Close())
+
+		require.Contains(t, errBuf.String(), s.wantPrefix)
+	}
+
+	t.Run("Prefixed constructor enables capture and defaults to stderr", func(t *testing.T) {
+		check(t, testScenario{
+			jobID:      "test-pref",
+			cmdArgs:    []string{"echo", "prefixed-stream"},
+			wantPrefix: "test-pref 1 - prefixed-stream",
+		})
+	})
+}
+
 func TestUnitExecllel_RunnerMustWait(t *testing.T) {
 	type testScenario struct {
 		failCommand bool

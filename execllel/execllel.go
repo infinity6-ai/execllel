@@ -119,6 +119,12 @@ func New(ctx context.Context, opts Options) *Runner {
 	}
 }
 
+// Prefixed creates a new Runner with PrefixedOutput enabled, streaming tagged lines to os.Stderr by default.
+func Prefixed(ctx context.Context, opts Options) *Runner {
+	opts.PrefixedOutput = true
+	return New(ctx, opts)
+}
+
 // Run creates and submits a command with the given executable and arguments.
 func (r *Runner) Run(cmd string, args ...string) *execpool.Job {
 	return r.pool.PushCmd(cmd, args...)
