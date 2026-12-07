@@ -16,29 +16,23 @@ func RunBuild(ctx context.Context) {
 	defer runner.Close()
 
 	// --- Stage 1: Clean build artifacts ---
-	fmt.Println("==> [1/5] Cleaning target...")
 	runner.Cmd("id:clean", "rm", "-rf", "target/").MustWait()
 
 	// --- Stage 2: Tidy Go module ---
-	fmt.Println("==> [2/5] Tidying Go module...")
 	runner.Cmd("id:tidy", "go", "mod", "tidy").MustWait()
 
-	// --- Stage 3: Verification (Tests & Lint in parallel) ---
-	fmt.Println("==> [3/5] Running tests and linter in parallel...")
 	testJob := runner.Cmd("id:test", "go", "test", "-run", "^TestUnit.*$", "./...")
 	lintJob := runner.Cmd("id:lint", "go", "vet", "./...")
 	execllel.MustWaitAll(testJob, lintJob)
 
 	// --- Stage 4: Multi-platform Compilation (3 targets in parallel) ---
 	// runner.Cmd supports inline environment variables (KEY=VAL) before the command!
-	fmt.Println("==> [4/5] Cross-compiling binaries in parallel...")
 	bLinux := runner.Cmd("id:build-linux", "GOOS=linux", "GOARCH=amd64", "go", "build", "-o", "target/bin/execllel-linux-amd64", ".")
 	bDarwin := runner.Cmd("id:build-darwin", "GOOS=darwin", "GOARCH=arm64", "go", "build", "-o", "target/bin/execllel-darwin-arm64", ".")
 	bWin := runner.Cmd("id:build-windows", "GOOS=windows", "GOARCH=amd64", "go", "build", "-o", "target/bin/execllel-windows-amd64.exe", ".")
 	execllel.MustWaitAll(bLinux, bDarwin, bWin)
 
 	// --- Stage 5: Package / verify artifacts ---
-	fmt.Println("==> [5/5] Inspecting build artifacts...")
 	runner.Cmd("id:package", "ls", "-lh", "target/bin/").MustWait()
 }
 
