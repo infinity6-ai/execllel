@@ -59,7 +59,7 @@ func RunBuild(ctx context.Context, cfg PipelineConfig) {
 	defer runner.Close()
 
 	// --- Stage 1: Clean build artifacts ---
-	cleanCmd := defaultCmd(cfg.CleanCmd, []string{"rm", "-rf", "bin/", "target/"})
+	cleanCmd := defaultCmd(cfg.CleanCmd, []string{"rm", "-rf", "target/"})
 	runner.Push(execpool.Command{
 		ID:  "clean",
 		Cmd: cleanCmd,
@@ -87,9 +87,9 @@ func RunBuild(ctx context.Context, cfg PipelineConfig) {
 	execllel.MustWaitAll(testJob, lintJob)
 
 	// --- Stage 4: Multi-platform Compilation (3 targets in parallel) ---
-	buildLinuxCmd := defaultCmd(cfg.BuildLinuxCmd, []string{"go", "build", "-o", "bin/execllel-linux-amd64", "."})
-	buildDarwinCmd := defaultCmd(cfg.BuildDarwinCmd, []string{"go", "build", "-o", "bin/execllel-darwin-arm64", "."})
-	buildWinCmd := defaultCmd(cfg.BuildWinCmd, []string{"go", "build", "-o", "bin/execllel-windows-amd64.exe", "."})
+	buildLinuxCmd := defaultCmd(cfg.BuildLinuxCmd, []string{"go", "build", "-o", "target/bin/execllel-linux-amd64", "."})
+	buildDarwinCmd := defaultCmd(cfg.BuildDarwinCmd, []string{"go", "build", "-o", "target/bin/execllel-darwin-arm64", "."})
+	buildWinCmd := defaultCmd(cfg.BuildWinCmd, []string{"go", "build", "-o", "target/bin/execllel-windows-amd64.exe", "."})
 
 	buildLinux := runner.Push(execpool.Command{
 		ID:  "build-linux-amd64",
@@ -109,7 +109,7 @@ func RunBuild(ctx context.Context, cfg PipelineConfig) {
 	execllel.MustWaitAll(buildLinux, buildDarwin, buildWin)
 
 	// --- Stage 5: Package / verify artifacts ---
-	pkgCmd := defaultCmd(cfg.PackageCmd, []string{"ls", "-lh", "bin/"})
+	pkgCmd := defaultCmd(cfg.PackageCmd, []string{"ls", "-lh", "target/bin/"})
 	runner.Push(execpool.Command{
 		ID:  "package",
 		Cmd: pkgCmd,
