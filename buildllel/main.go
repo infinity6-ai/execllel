@@ -26,6 +26,9 @@ func main() {
 		r.Cmd("id:tidy", "go", "mod", "tidy").MustWait()
 	}).WithDesc("Run go mod tidy to clean module dependencies")
 
+	// Update alias for tidy
+	hub.Pipes("update", tidy).WithDesc("Update and clean dependencies (alias for tidy)")
+
 	// 3. Print project version (Go native function!)
 	hub.PipeV("version", func(ctx context.Context, r *execllel.Runner) {
 		fmt.Println(version.Version())

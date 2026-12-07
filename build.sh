@@ -2,44 +2,10 @@
 
 [ "$I6DEV_DEBUG" != "true" ] || if i6dev meta version 1>/dev/null 2>&1; then eval "$(i6dev meta debug i6execllel-build I6DEV_DEBUG)"; else set -x; fi
 
-function cmd_clean() {
-  local _k=""
-  find -name target -o -name bin | while read _k; do
-    rm -rf "$_k"
-  done
-}
-
-function cmd_go() {
-  go "$@"
-}
-
-function cmd_update() {
-  go mod tidy
-}
-
-function cmd_run() {
-  go run . "$@"
-}
-
-function cmd_test_unit() {
-  go test -run '^TestUnit.*$' ./... "$@"
-  [ ! -f cmd_unit_test.sh ] || ./cmd_unit_test.sh all
-}
-
-function cmd_test_manual() {
-  go test -run '^TestManual.*$' ./... "$@"
-}
-
-function cmd_test() {
-  cmd_test_unit "$@"
-}
-
-function cmd_version() {
-  go run ./version/main/main.go "$@"
-}
+cd "$(dirname "$0")"
 
 function cmd_release_exists() {
-  local _version="${1:-$(cmd_version)}"
+  local _version="${1:-$(go run ./buildllel version)}"
   [ ! -z "$_version" ]
   git fetch --tags origin 2>/dev/null || git fetch --tags 2>/dev/null || true
   git rev-parse -q --verify "refs/tags/$_version" >/dev/null 2>&1 || \
@@ -49,7 +15,7 @@ function cmd_release_exists() {
 }
 
 function cmd_release() {
-  local _version="${1:-$(cmd_version)}"
+  local _version="${1:-$(go run ./buildllel version)}"
   [ ! -z "$_version" ]
   [ -z "$(git status -s "$@")" ]
   if git rev-parse --verify '@{u}' >/dev/null 2>&1; then
@@ -70,4 +36,16 @@ function cmd_release() {
   fi
 }
 
-cd "$(dirname "$0")"; _cmd="${1?"cmd is required"}"; shift; "cmd_${_cmd}" "$@"
+case "$1" in
+  release)
+    shift
+    cmd_release "$@"
+    ;;
+  release_exists)
+    shift
+    cmd_release_exists "$@"
+    ;;
+  *)
+    exec go run ./buildllel "$@"
+    ;;
+esac
