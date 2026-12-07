@@ -8,8 +8,12 @@ import (
 	"github.com/infinity6-ai/execllel/execllel"
 )
 
-// RunFunc defines the execution logic for a pipeline node.
+// RunFunc defines the execution logic for a pipeline node returning an error.
 type RunFunc func(ctx context.Context, r *execllel.Runner) error
+
+// RunFuncV defines the execution logic for a void pipeline node without returning an error.
+// Any panic (such as from Must methods) is automatically recovered and treated as an error.
+type RunFuncV func(ctx context.Context, r *execllel.Runner)
 
 // Node represents a single target in the DAG.
 type Node struct {
@@ -58,13 +62,8 @@ func NewHub() *Hub {
 	}
 }
 
-// Pipe registers a new pipeline node in the DAG (convenient alias for Pipeline).
+// Pipe registers a new pipeline node in the DAG.
 func (h *Hub) Pipe(name, desc string, run RunFunc) *Node {
-	return h.Pipeline(name, desc, run)
-}
-
-// Pipeline registers a new node in the DAG.
-func (h *Hub) Pipeline(name, desc string, run RunFunc) *Node {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
@@ -75,6 +74,25 @@ func (h *Hub) Pipeline(name, desc string, run RunFunc) *Node {
 	}
 	h.nodes[name] = n
 	return n
+}
+
+// PipeV registers a new void pipeline node in the DAG.
+// It allows writing pipeline logic using Must methods without explicit return statements.
+// Any panic during execution is caught and treated as a pipeline error.
+func (h *Hub) PipeV(name, desc string, run RunFuncV) *Node {
+	return h.Pipe(name, desc, func(ctx context.Context, r *execllel.Runner) (err error) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				if e, ok := rec.(error); ok {
+					err = e
+				} else {
+					err = fmt.Errorf("pipeline panic: %v", rec)
+				}
+			}
+		}()
+		run(ctx, r)
+		return nil
+	})
 }
 
 // Nodes returns a list of all registered nodes.

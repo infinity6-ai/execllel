@@ -2,6 +2,7 @@ package pipellel_test
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -114,6 +115,31 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		require.Equal(t, []string{"step1", "step2"}, order)
+	})
+
+	t.Run("PipeV executes void function successfully", func(t *testing.T) {
+		hub := pipellel.NewHub()
+		executed := false
+
+		p := hub.PipeV("void-task", "does something without returning error", func(ctx context.Context, r *execllel.Runner) {
+			executed = true
+		})
+
+		err := hub.Run(t.Context(), p.Name, execllel.Options{}, false)
+		require.NoError(t, err)
+		require.True(t, executed)
+	})
+
+	t.Run("PipeV recovers panic as error", func(t *testing.T) {
+		hub := pipellel.NewHub()
+
+		p := hub.PipeV("failing-void", "panics on error", func(ctx context.Context, r *execllel.Runner) {
+			panic(fmt.Errorf("synthetic must error"))
+		})
+
+		err := hub.Run(t.Context(), p.Name, execllel.Options{}, false)
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "synthetic must error")
 	})
 
 	t.Run("Fails if target unknown", func(t *testing.T) {
