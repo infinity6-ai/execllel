@@ -1021,27 +1021,43 @@ func TestUnitExecllel_CancelPendingJobConcurrentlyStopped(t *testing.T) {
 
 func TestUnitExecllel_CmdAndPushCmd(t *testing.T) {
 	type testScenario struct {
-		binary      string
-		args        []string
+		input       []string
+		wantID      string
 		wantName    string
 		wantCmd     []string
+		wantEnv     []string
 		wantSuccess bool
 	}
 
 	check := func(t *testing.T, s testScenario) {
 		t.Helper()
-		cmd := execpool.Cmd(s.binary, s.args...)
+		var cmd execpool.Command
+		if len(s.input) > 0 {
+			cmd = execpool.Cmd(s.input[0], s.input[1:]...)
+		} else {
+			cmd = execpool.Cmd("")
+		}
+		require.Equal(t, s.wantID, cmd.ID)
 		require.Equal(t, s.wantName, cmd.Name)
 		require.Equal(t, s.wantCmd, cmd.Cmd)
+		require.Equal(t, s.wantEnv, cmd.Env)
 
 		pool := execpool.New(t.Context(), execpool.Options{})
 		defer func() { _ = pool.Close() }()
 
-		job := pool.PushCmd(s.binary, s.args...)
+		var job *execpool.Job
+		if len(s.input) > 0 {
+			job = pool.PushCmd(s.input[0], s.input[1:]...)
+		} else {
+			job = pool.PushCmd("")
+		}
 		err := job.Wait()
 		if s.wantSuccess {
 			require.NoError(t, err)
 			require.Equal(t, execpool.StatusCompleted, job.Status())
+			if s.wantID != "" {
+				require.Equal(t, s.wantID, job.ID())
+			}
 		} else {
 			require.Error(t, err)
 			require.Equal(t, execpool.StatusFailed, job.Status())
@@ -1050,20 +1066,66 @@ func TestUnitExecllel_CmdAndPushCmd(t *testing.T) {
 
 	t.Run("Command with executable and arguments", func(t *testing.T) {
 		check(t, testScenario{
-			binary:      getSampleBin(t),
-			args:        []string{"echo", "pushcmd-works"},
+			input:       []string{getSampleBin(t), "echo", "pushcmd-works"},
+			wantID:      "",
 			wantName:    getSampleBin(t),
 			wantCmd:     []string{getSampleBin(t), "echo", "pushcmd-works"},
+			wantEnv:     nil,
+			wantSuccess: true,
+		})
+	})
+
+	t.Run("Command with explicit id prefix", func(t *testing.T) {
+		check(t, testScenario{
+			input:       []string{"id:custom-clean", getSampleBin(t), "echo", "clean-complete"},
+			wantID:      "custom-clean",
+			wantName:    getSampleBin(t),
+			wantCmd:     []string{getSampleBin(t), "echo", "clean-complete"},
+			wantEnv:     nil,
+			wantSuccess: true,
+		})
+	})
+
+	t.Run("Command with leading environment variables", func(t *testing.T) {
+		check(t, testScenario{
+			input:       []string{"FOO=bar", "BAZ=qux", getSampleBin(t), "env", "FOO"},
+			wantID:      "",
+			wantName:    getSampleBin(t),
+			wantCmd:     []string{getSampleBin(t), "env", "FOO"},
+			wantEnv:     []string{"FOO=bar", "BAZ=qux"},
+			wantSuccess: true,
+		})
+	})
+
+	t.Run("Command with id prefix and leading environment variables", func(t *testing.T) {
+		check(t, testScenario{
+			input:       []string{"id:my-env-task", "TEST_KEY=secret_val", getSampleBin(t), "env", "TEST_KEY"},
+			wantID:      "my-env-task",
+			wantName:    getSampleBin(t),
+			wantCmd:     []string{getSampleBin(t), "env", "TEST_KEY"},
+			wantEnv:     []string{"TEST_KEY=secret_val"},
+			wantSuccess: true,
+		})
+	})
+
+	t.Run("Arguments with equals after command are not treated as env vars", func(t *testing.T) {
+		check(t, testScenario{
+			input:       []string{getSampleBin(t), "echo", "flag=value", "tags=prod"},
+			wantID:      "",
+			wantName:    getSampleBin(t),
+			wantCmd:     []string{getSampleBin(t), "echo", "flag=value", "tags=prod"},
+			wantEnv:     nil,
 			wantSuccess: true,
 		})
 	})
 
 	t.Run("Empty command fails validation", func(t *testing.T) {
 		check(t, testScenario{
-			binary:      "",
-			args:        nil,
+			input:       []string{""},
+			wantID:      "",
 			wantName:    "",
 			wantCmd:     nil,
+			wantEnv:     nil,
 			wantSuccess: false,
 		})
 	})

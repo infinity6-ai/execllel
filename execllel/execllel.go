@@ -200,7 +200,7 @@ func (r *Runner) Capture() *capture.Capture {
 	return r.capture
 }
 
-// Cmd creates an execpool.Command initialized with executable and arguments.
+// Cmd creates an execpool.Command parsed from arguments.
 func Cmd(cmd string, args ...string) execpool.Command {
 	return execpool.Cmd(cmd, args...)
 }

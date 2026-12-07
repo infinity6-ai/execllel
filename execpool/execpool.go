@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -77,19 +78,77 @@ func New(ctx context.Context, opts Options) *Pool {
 	}
 }
 
-// Cmd creates a Command initialized with the specified binary and arguments.
-func Cmd(cmd string, args ...string) Command {
-	var cmdSlice []string
-	if cmd != "" || len(args) > 0 {
-		cmdSlice = append([]string{cmd}, args...)
+func isEnvVar(s string) bool {
+	idx := strings.IndexByte(s, '=')
+	if idx <= 0 {
+		return false
 	}
+	key := s[:idx]
+	for i, r := range key {
+		if i == 0 {
+			if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && r != '_' {
+				return false
+			}
+		} else {
+			if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '_' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// Cmd creates a Command parsed from arguments.
+//
+// Syntax:
+//   [id:<job-id>] [KEY=VALUE ...] [command] [args ...]
+//
+// Examples:
+//   Cmd("echo", "hello")
+//   Cmd("id:clean", "rm", "-rf", "target/")
+//   Cmd("GOOS=linux", "GOARCH=amd64", "go", "build", ".")
+//   Cmd("id:build", "GOOS=linux", "go", "build", "-tags=prod")
+func Cmd(cmd string, args ...string) Command {
+	var id string
+	var env []string
+
+	allArgs := make([]string, 0, 1+len(args))
+	if cmd != "" || len(args) > 0 {
+		allArgs = append(allArgs, cmd)
+		allArgs = append(allArgs, args...)
+	}
+
+	i := 0
+	n := len(allArgs)
+
+	if i < n && strings.HasPrefix(allArgs[i], "id:") {
+		id = strings.TrimPrefix(allArgs[i], "id:")
+		i++
+	}
+
+	for i < n && isEnvVar(allArgs[i]) {
+		env = append(env, allArgs[i])
+		i++
+	}
+
+	var cmdSlice []string
+	var name string
+	if i < n {
+		if allArgs[i] != "" || i+1 < n {
+			cmdSlice = append([]string{}, allArgs[i:]...)
+			name = cmdSlice[0]
+		}
+	}
+
 	return Command{
-		Name: cmd,
+		ID:   id,
+		Name: name,
 		Cmd:  cmdSlice,
+		Env:  env,
 	}
 }
 
-// PushCmd creates a Command from the given binary and arguments and submits it to the pool.
+// PushCmd creates a Command from the given arguments and submits it to the pool.
 func (p *Pool) PushCmd(cmd string, args ...string) *Job {
 	return p.Push(Cmd(cmd, args...))
 }

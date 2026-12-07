@@ -507,4 +507,59 @@ func TestUnitExecllel_ErrutilHelpers(t *testing.T) {
 	})
 }
 
+func TestUnitRunner_PushCmdParsing(t *testing.T) {
+	type testScenario struct {
+		args    []string
+		wantID  string
+		wantEnv []string
+		wantCmd []string
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		cmd := execllel.Cmd(s.args[0], s.args[1:]...)
+		require.Equal(t, s.wantID, cmd.ID)
+		require.Equal(t, s.wantEnv, cmd.Env)
+		require.Equal(t, s.wantCmd, cmd.Cmd)
+
+		runner := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = runner.Close() }()
+
+		job := runner.PushCmd(s.args[0], s.args[1:]...)
+		res := job.MustWait()
+		require.Equal(t, execpool.StatusCompleted, res.Status)
+		if s.wantID != "" {
+			require.Equal(t, s.wantID, job.ID())
+		}
+	}
+
+	t.Run("Parses id prefix and executes", func(t *testing.T) {
+		check(t, testScenario{
+			args:    []string{"id:my-clean", getSampleBin(t), "echo", "cleaned"},
+			wantID:  "my-clean",
+			wantEnv: nil,
+			wantCmd: []string{getSampleBin(t), "echo", "cleaned"},
+		})
+	})
+
+	t.Run("Parses leading env vars and executes", func(t *testing.T) {
+		check(t, testScenario{
+			args:    []string{"TEST_ENV=val1", getSampleBin(t), "env", "TEST_ENV"},
+			wantID:  "",
+			wantEnv: []string{"TEST_ENV=val1"},
+			wantCmd: []string{getSampleBin(t), "env", "TEST_ENV"},
+		})
+	})
+
+	t.Run("Parses id prefix and leading env vars together", func(t *testing.T) {
+		check(t, testScenario{
+			args:    []string{"id:build-task", "GOOS=linux", "GOARCH=amd64", getSampleBin(t), "echo", "done"},
+			wantID:  "build-task",
+			wantEnv: []string{"GOOS=linux", "GOARCH=amd64"},
+			wantCmd: []string{getSampleBin(t), "echo", "done"},
+		})
+	})
+}
+
+
 
