@@ -275,6 +275,61 @@ func TestUnitExecllel_BatchHelpers(t *testing.T) {
 	})
 }
 
+func TestUnitExecllel_MustBatchHelpers(t *testing.T) {
+	type testScenario struct {
+		failOne   bool
+		wantPanic bool
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		runner := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = runner.Close() }()
+
+		j1 := runner.Run(getSampleBin(t), "echo", "one")
+		cmd2 := []string{"echo", "two"}
+		if s.failOne {
+			cmd2 = []string{"exit", "1"}
+		}
+		j2 := runner.Run(getSampleBin(t), cmd2...)
+
+		if s.wantPanic {
+			require.Panics(t, func() {
+				_ = execllel.MustWaitAll(j1, j2)
+			})
+			return
+		}
+
+		results := execllel.MustWaitAll(j1, j2)
+		require.Len(t, results, 2)
+	}
+
+	t.Run("MustWaitAll succeeds when all jobs pass", func(t *testing.T) {
+		check(t, testScenario{failOne: false, wantPanic: false})
+	})
+
+	t.Run("MustWaitAll panics when a job fails", func(t *testing.T) {
+		check(t, testScenario{failOne: true, wantPanic: true})
+	})
+
+	t.Run("MustStopAll and MustKillAll terminate jobs without panic", func(t *testing.T) {
+		runner := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = runner.Close() }()
+
+		j1 := runner.Run(getSampleBin(t), "sleep", "10s")
+		j2 := runner.Run(getSampleBin(t), "sleep", "10s")
+		time.Sleep(50 * time.Millisecond)
+
+		require.NotPanics(t, func() {
+			execllel.MustStopAll(j1)
+			execllel.MustKillAll(j2)
+		})
+		_ = execllel.WaitAll(j1, j2)
+		require.Equal(t, execpool.StatusStopped, j1.Status())
+		require.Equal(t, execpool.StatusKilled, j2.Status())
+	})
+}
+
 func TestUnitExecllel_Defaults(t *testing.T) {
 	type testScenario struct {
 		opts       execllel.Options
