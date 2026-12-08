@@ -266,15 +266,21 @@ func ApplyUpdate(targetPath string, newBinary []byte) error {
 	// Windows locks running executables against write, but allows rename
 	if runtime.GOOS == "windows" {
 		oldPath := realPath + ".old"
-		_ = os.Remove(oldPath)
+		if err := os.Remove(oldPath); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("failed to clean old binary %s: %w", oldPath, err)
+		}
 		if err := os.Rename(realPath, oldPath); err != nil {
 			return fmt.Errorf("failed to rename existing binary on Windows: %w", err)
 		}
 		if err := os.WriteFile(realPath, newBinary, 0755); err != nil {
-			_ = os.Rename(oldPath, realPath)
+			if restoreErr := os.Rename(oldPath, realPath); restoreErr != nil {
+				return fmt.Errorf("failed to write updated binary (%w) and failed to restore original binary: %v", err, restoreErr)
+			}
 			return fmt.Errorf("failed to write updated binary: %w", err)
 		}
-		_ = os.Remove(oldPath)
+		if err := os.Remove(oldPath); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("failed to remove old binary: %w", err)
+		}
 		return nil
 	}
 
@@ -287,13 +293,14 @@ func ApplyUpdate(targetPath string, newBinary []byte) error {
 	defer func() {
 		_ = os.Remove(tmpPath)
 	}()
+	defer func() {
+		_ = tmpFile.Close()
+	}()
 
 	if _, err := tmpFile.Write(newBinary); err != nil {
-		_ = tmpFile.Close()
 		return fmt.Errorf("failed to write new binary to temp file: %w", err)
 	}
 	if err := tmpFile.Chmod(0755); err != nil {
-		_ = tmpFile.Close()
 		return fmt.Errorf("failed to set executable permissions: %w", err)
 	}
 	if err := tmpFile.Close(); err != nil {

@@ -213,12 +213,12 @@ func TestUnitExecllel_BatchStopAllAndKillAll(t *testing.T) {
 
 		if s.useKill {
 			require.NoError(t, execpool.KillAll(j1, j2))
-			_ = execpool.WaitAll(j1, j2)
+			require.Error(t, execpool.WaitAll(j1, j2))
 			require.Equal(t, execpool.StatusKilled, j1.Status())
 			require.Equal(t, execpool.StatusKilled, j2.Status())
 		} else {
 			require.NoError(t, execpool.StopAll(j1, j2))
-			_ = execpool.WaitAll(j1, j2)
+			require.Error(t, execpool.WaitAll(j1, j2))
 			require.Equal(t, execpool.StatusStopped, j1.Status())
 			require.Equal(t, execpool.StatusStopped, j2.Status())
 		}
@@ -285,7 +285,7 @@ func TestUnitExecpool_MustBatchHelpers(t *testing.T) {
 			execpool.MustStopAll(j1)
 			execpool.MustKillAll(j2)
 		})
-		_ = execpool.WaitAll(j1, j2)
+		require.Error(t, execpool.WaitAll(j1, j2))
 		require.Equal(t, execpool.StatusStopped, j1.Status())
 		require.Equal(t, execpool.StatusKilled, j2.Status())
 	})
@@ -396,7 +396,7 @@ func TestUnitExecllel_JobStopAndKill(t *testing.T) {
 		}
 		require.NoError(t, err)
 
-		_ = job.Wait()
+		require.Error(t, job.Wait())
 		if s.useKill {
 			require.Equal(t, execpool.StatusKilled, job.Status())
 		} else {
@@ -1002,7 +1002,7 @@ func TestUnitExecllel_CancelPendingJobConcurrentlyStopped(t *testing.T) {
 		cancel()
 
 		// Stop job1 so pool can exit
-		_ = job1.Stop()
+		require.NoError(t, job1.Stop())
 
 		// Wait must unblock cleanly and not deadlock/hang
 		done := make(chan struct{})

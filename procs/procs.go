@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/infinity6-ai/execllel/execpool"
+	"github.com/infinity6-ai/execllel/must"
 )
 
 // EnvProc is the environment variable used by execllel to trigger virtual proc execution in child processes.
@@ -229,7 +230,7 @@ func Init() bool {
 		return false
 	}
 
-	_ = os.Unsetenv(EnvProc)
+	must.Must(os.Unsetenv(EnvProc))
 
 	p, ok := Get(procName)
 	if !ok {

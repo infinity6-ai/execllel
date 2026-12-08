@@ -9,6 +9,7 @@ import (
 
 	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/internal/linewriter"
+	"github.com/infinity6-ai/execllel/must"
 )
 
 // Options configures line capturing and prefixed streaming.
@@ -105,7 +106,8 @@ func (c *Capture) drainLoop() {
 			sep := FormatSep(ev.Line.Incomplete, c.color)
 			ts := c.formatTimestamp(time.Now())
 			msg := fmt.Sprintf("%s %s %s %s\n", ts, ev.State, sep, ev.Line.Line)
-			_, _ = c.safeOut.Write([]byte(msg))
+			_, err := c.safeOut.Write([]byte(msg))
+			must.Must(err)
 		}
 	}
 }
@@ -137,7 +139,8 @@ func (c *Capture) Started(id string) {
 	tag := c.FormatID(id)
 	ts := c.formatTimestamp(time.Now())
 	msg := fmt.Sprintf("%s %s %s started\n", ts, tag, FormatStars(c.color))
-	_, _ = c.safeOut.Write([]byte(msg))
+	_, err := c.safeOut.Write([]byte(msg))
+	must.Must(err)
 }
 
 // Skipped writes a standardized lifecycle skipped line to the output stream.
@@ -146,7 +149,8 @@ func (c *Capture) Skipped(id string) {
 	tag := c.FormatID(id)
 	ts := c.formatTimestamp(time.Now())
 	msg := fmt.Sprintf("%s %s %s skipped\n", ts, tag, FormatStars(c.color))
-	_, _ = c.safeOut.Write([]byte(msg))
+	_, err := c.safeOut.Write([]byte(msg))
+	must.Must(err)
 }
 
 // Completed writes a standardized lifecycle completion line to the output stream.
@@ -182,7 +186,8 @@ func (c *Capture) Completed(res *execpool.CommandResult) {
 		}
 		msg = fmt.Sprintf("%s %s %s %s (exit: %s, duration: %s)\n", ts, tag, stars, statusStr, exitStr, durStr)
 	}
-	_, _ = c.safeOut.Write([]byte(msg))
+	_, err := c.safeOut.Write([]byte(msg))
+	must.Must(err)
 }
 
 // Attach creates and returns prefixed stdout and stderr line writers for the given command ID.
@@ -242,7 +247,7 @@ func (c *Capture) Done(id string) {
 	c.mu.Unlock()
 
 	for _, w := range writers {
-		_ = w.Close()
+		must.Must(w.Close())
 	}
 }
 
@@ -268,7 +273,7 @@ func (c *Capture) Close() error {
 	for id, writers := range c.writers {
 		delete(c.writers, id)
 		for _, w := range writers {
-			_ = w.Close()
+			must.Must(w.Close())
 		}
 	}
 	c.mu.Unlock()

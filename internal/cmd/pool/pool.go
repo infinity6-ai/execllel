@@ -15,6 +15,7 @@ import (
 
 	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/internal/cmd/runner"
+	"github.com/infinity6-ai/execllel/must"
 	"github.com/infinity6-ai/execllel/plannedllel"
 	"github.com/spf13/cobra"
 )
@@ -134,7 +135,7 @@ func NewCommand(ctx context.Context) *cobra.Command {
 	runner.AddExecutionFlags(cmd, &flags.ExecutionFlags)
 
 	cmd.Flags().StringVar(&flags.cmdTemplate, "cmd", "", "Command template to execute for each input line (required, supports JSON array or command line)")
-	_ = cmd.MarkFlagRequired("cmd")
+	must.Must(cmd.MarkFlagRequired("cmd"))
 
 	cmd.Flags().StringVarP(&flags.placeholder, "placeholder", "I", ":execllel", "Placeholder token in command template to be replaced by input line")
 	cmd.Flags().StringVarP(&flags.baseDir, "base-dir", "C", "", "Base working directory for executed commands")

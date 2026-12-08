@@ -48,7 +48,8 @@ func TestUnitFetchRemoteVersion(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			require.Equal(t, "/release/latest/version.txt", r.URL.Path)
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("v0.0.5\n"))
+			_, err := w.Write([]byte("v0.0.5\n"))
+			require.NoError(t, err)
 		}))
 		defer server.Close()
 
@@ -71,7 +72,8 @@ func TestUnitFetchRemoteVersion(t *testing.T) {
 	t.Run("Returns error on empty response body", func(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("   \n"))
+			_, err := w.Write([]byte("   \n"))
+			require.NoError(t, err)
 		}))
 		defer server.Close()
 
@@ -141,7 +143,8 @@ func TestUnitDownloadAndExtractBinary(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/release/edge/"+expectedFile {
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(b64Payload + "\n"))
+			_, err := w.Write([]byte(b64Payload + "\n"))
+			require.NoError(t, err)
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
@@ -222,7 +225,8 @@ func TestUnitUpdateCommand_CLI(t *testing.T) {
 		currentVer := version.Version()
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(currentVer + "\n"))
+			_, err := w.Write([]byte(currentVer + "\n"))
+			require.NoError(t, err)
 		}))
 		defer server.Close()
 
@@ -240,7 +244,8 @@ func TestUnitUpdateCommand_CLI(t *testing.T) {
 		currentVer := version.Version()
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("v9.9.9\n"))
+			_, err := w.Write([]byte("v9.9.9\n"))
+			require.NoError(t, err)
 		}))
 		defer server.Close()
 
@@ -260,7 +265,8 @@ func TestUnitUpdateCommand_CLI(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			requestedPath = r.URL.Path
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("v9.9.9-edge\n"))
+			_, err := w.Write([]byte("v9.9.9-edge\n"))
+			require.NoError(t, err)
 		}))
 		defer server.Close()
 
@@ -280,7 +286,8 @@ func TestUnitUpdateCommand_CLI(t *testing.T) {
 		currentVer := version.Version()
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(currentVer + "\n"))
+			_, err := w.Write([]byte(currentVer + "\n"))
+			require.NoError(t, err)
 		}))
 		defer server.Close()
 

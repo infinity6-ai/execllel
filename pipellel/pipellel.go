@@ -281,8 +281,8 @@ func (e *executeDAG) runPipe(ctx context.Context, name string) error {
 		var runErr error
 		if pipe.Run != nil {
 			runner := execllel.New(ctx, e.opts.Options)
+			defer func() { _ = runner.Close() }()
 			runErr = pipe.Run(ctx, runner)
-			_ = runner.Close() // Ensure streams are flushed
 		}
 
 		e.mu.Lock()

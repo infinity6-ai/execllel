@@ -161,7 +161,9 @@ func ExecutePlan(ctx context.Context, cmd *cobra.Command, plan *plannedllel.Plan
 	waitErr := plannedllel.Run(ctx, plan)
 
 	if flags.WithCapturePrefix && cap != nil {
-		_ = cap.Close()
+		if err := cap.Close(); err != nil {
+			return fmt.Errorf("failed to close capture engine: %w", err)
+		}
 	}
 
 	if flags.Results != "" {

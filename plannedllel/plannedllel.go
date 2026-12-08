@@ -135,7 +135,9 @@ func Run(ctx context.Context, plan *Plan) error {
 			if depFailed {
 				res.IsSkipped = true
 				if plan.AfterProcess != nil {
-					_, _ = plan.AfterProcess(res)
+					if _, afterErr := plan.AfterProcess(res); afterErr != nil {
+						recordError(afterErr)
+					}
 				}
 				return
 			}
@@ -152,7 +154,9 @@ func Run(ctx context.Context, plan *Plan) error {
 					if errors.Is(beforeErr, ErrSkip) {
 						res.IsSkipped = true
 						if plan.AfterProcess != nil {
-							_, _ = plan.AfterProcess(res)
+							if _, afterErr := plan.AfterProcess(res); afterErr != nil {
+								recordError(afterErr)
+							}
 						}
 						return
 					}

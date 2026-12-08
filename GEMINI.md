@@ -73,7 +73,9 @@ func TestUnitMyFunction(t *testing.T) {
 
 ## Error Handling Conventions
 
-When handling errors, every `err := ... if (err != nil) return err` must be encapsulated using `fmt.Errorf`. This ensures that errors provide more context as they propagate up the call stack, making debugging easier.
+Never ignore errors (e.g. `_ = err` or unhandled error returns), except in `defer ...Close()` cleanup calls. Use `must.Must(err)` or `must.Must1`/`must.Must2` when an error should immediately halt execution or when writing task/build scripts.
+
+When handling and returning errors, every `err := ... if (err != nil) return err` must be encapsulated using `fmt.Errorf`. This ensures that errors provide more context as they propagate up the call stack, making debugging easier.
 
 For example, instead of:
 ```go

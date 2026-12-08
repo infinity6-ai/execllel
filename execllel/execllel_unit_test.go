@@ -280,11 +280,11 @@ func TestUnitExecllel_RunnerLifecycle(t *testing.T) {
 		switch s.action {
 		case "stop":
 			require.NoError(t, runner.Stop())
-			_ = j.Wait()
+			require.Error(t, j.Wait())
 			require.Equal(t, execpool.StatusStopped, j.Status())
 		case "kill":
 			require.NoError(t, runner.Kill())
-			_ = j.Wait()
+			require.Error(t, j.Wait())
 			require.Equal(t, execpool.StatusKilled, j.Status())
 		}
 	}
@@ -382,7 +382,7 @@ func TestUnitExecllel_MustBatchHelpers(t *testing.T) {
 			execllel.MustStopAll(j1)
 			execllel.MustKillAll(j2)
 		})
-		_ = execllel.WaitAll(j1, j2)
+		require.Error(t, execllel.WaitAll(j1, j2))
 		require.Equal(t, execpool.StatusStopped, j1.Status())
 		require.Equal(t, execpool.StatusKilled, j2.Status())
 	})

@@ -464,7 +464,7 @@ func TestUnitInit_Direct(t *testing.T) {
 		if s.envVal != "" {
 			t.Setenv(procs.EnvProc, s.envVal)
 		} else {
-			_ = os.Unsetenv(procs.EnvProc)
+			require.NoError(t, os.Unsetenv(procs.EnvProc))
 		}
 
 		ran := procs.Init()
