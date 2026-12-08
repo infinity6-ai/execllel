@@ -1,7 +1,9 @@
 package executil_test
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"os"
 	"testing"
 	"time"
@@ -9,6 +11,24 @@ import (
 	"github.com/infinity6-ai/execllel/internal/executil"
 	"github.com/stretchr/testify/require"
 )
+
+func captureStderr(fn func()) string {
+	old := os.Stderr
+	r, w, err := os.Pipe()
+	if err != nil {
+		return ""
+	}
+	os.Stderr = w
+
+	fn()
+
+	_ = w.Close()
+	os.Stderr = old
+	var buf bytes.Buffer
+	_, _ = io.Copy(&buf, r)
+	_ = r.Close()
+	return buf.String()
+}
 
 func TestUnitExecutil_Command(t *testing.T) {
 	t.Run("Execute successful command and capture stdout", func(t *testing.T) {
@@ -87,5 +107,29 @@ func TestUnitExecutil_Command(t *testing.T) {
 		require.Panics(t, func() {
 			res.Must()
 		})
+	})
+
+	t.Run("ShowCmd prints command to stderr", func(t *testing.T) {
+		t.Setenv(executil.EnvShowCommands, "")
+		out := captureStderr(func() {
+			executil.Cmd("echo", "visible").ShowCmd(true).Run()
+		})
+		require.Contains(t, out, "+ echo visible\n")
+	})
+
+	t.Run("EnvShowCommands automatically enables command printing", func(t *testing.T) {
+		t.Setenv(executil.EnvShowCommands, "1")
+		out := captureStderr(func() {
+			executil.Cmd("echo", "auto-visible").Run()
+		})
+		require.Contains(t, out, "+ echo auto-visible\n")
+	})
+
+	t.Run("Silent suppresses command printing even if EnvShowCommands is active", func(t *testing.T) {
+		t.Setenv(executil.EnvShowCommands, "1")
+		out := captureStderr(func() {
+			executil.Cmd("echo", "hidden").Silent().Run()
+		})
+		require.NotContains(t, out, "+ echo hidden")
 	})
 }

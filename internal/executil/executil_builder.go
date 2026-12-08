@@ -31,6 +31,17 @@ func (c *Command) Env(key, value string) *Command {
 	return c
 }
 
+// ShowCmd explicitly enables or disables printing the command line before execution.
+func (c *Command) ShowCmd(show bool) *Command {
+	c.ShowCommand = &show
+	return c
+}
+
+// Silent disables printing the command line before execution even if EXECLLEL_SHOW_COMMANDS is set.
+func (c *Command) Silent() *Command {
+	return c.ShowCmd(false)
+}
+
 // Capture configures the command to capture both stdout and stderr in memory.
 func (c *Command) Capture() *Command {
 	c.CaptureStdout = true
