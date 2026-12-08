@@ -236,6 +236,36 @@ func Cmd(cmd string, args ...string) execpool.Command {
 	return execpool.Cmd(cmd, args...)
 }
 
+// RunOne runs a single command in an isolated runner, waits for completion, and returns the result and any error.
+func RunOne(ctx context.Context, cmd execpool.Command) (*execpool.CommandResult, error) {
+	r := New(ctx, Options{MaxConcurrency: 1})
+	defer func() { _ = r.Close() }()
+
+	job := r.Push(cmd)
+	err := job.Wait()
+	res, _ := job.Result()
+	return res, err
+}
+
+// RunOneCmd runs a command parsed from cmd and args in an isolated runner, waits for completion, and returns the result and any error.
+func RunOneCmd(ctx context.Context, cmd string, args ...string) (*execpool.CommandResult, error) {
+	return RunOne(ctx, Cmd(cmd, args...))
+}
+
+// MustRunOne runs cmd via RunOne and panics if an execution error occurs.
+func MustRunOne(ctx context.Context, cmd execpool.Command) *execpool.CommandResult {
+	res, err := RunOne(ctx, cmd)
+	must.Must(err)
+	return res
+}
+
+// MustRunOneCmd runs cmd and args via RunOneCmd and panics if an execution error occurs.
+func MustRunOneCmd(ctx context.Context, cmd string, args ...string) *execpool.CommandResult {
+	res, err := RunOneCmd(ctx, cmd, args...)
+	must.Must(err)
+	return res
+}
+
 // WaitAll blocks until all specified jobs complete and returns the first error encountered.
 func WaitAll(jobs ...*execpool.Job) error {
 	return execpool.WaitAll(jobs...)

@@ -639,6 +639,93 @@ func TestUnitRunner_CommandBuilder(t *testing.T) {
 	})
 }
 
+func TestUnitExecllel_RunOne(t *testing.T) {
+	type testScenario struct {
+		args        []string
+		wantExit    int
+		wantErr     bool
+		wantPanic   bool
+		panicSubstr string
+	}
+
+	t.Run("RunOne executes command and returns successful result", func(t *testing.T) {
+		args := sampleCmd(t, "echo", "run-one-success")
+		cmd := execllel.Cmd(args[0], args[1:]...)
+		res, err := execllel.RunOne(t.Context(), cmd)
+		require.NoError(t, err)
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusCompleted, res.Status)
+		require.NotNil(t, res.ExitCode)
+		require.Equal(t, 0, *res.ExitCode)
+	})
+
+	t.Run("RunOne returns error and result on command failure", func(t *testing.T) {
+		args := sampleCmd(t, "exit", "7")
+		cmd := execllel.Cmd(args[0], args[1:]...)
+		res, err := execllel.RunOne(t.Context(), cmd)
+		require.Error(t, err)
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusFailed, res.Status)
+		require.NotNil(t, res.ExitCode)
+		require.Equal(t, 7, *res.ExitCode)
+	})
+
+	t.Run("RunOneCmd executes command args and returns result", func(t *testing.T) {
+		args := sampleCmd(t, "echo", "cmd-args")
+		res, err := execllel.RunOneCmd(t.Context(), args[0], args[1:]...)
+		require.NoError(t, err)
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusCompleted, res.Status)
+		require.NotNil(t, res.ExitCode)
+		require.Equal(t, 0, *res.ExitCode)
+	})
+
+	t.Run("RunOneCmd returns error on failure", func(t *testing.T) {
+		args := sampleCmd(t, "exit", "3")
+		res, err := execllel.RunOneCmd(t.Context(), args[0], args[1:]...)
+		require.Error(t, err)
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusFailed, res.Status)
+		require.NotNil(t, res.ExitCode)
+		require.Equal(t, 3, *res.ExitCode)
+	})
+
+	t.Run("MustRunOne returns result when command succeeds", func(t *testing.T) {
+		args := sampleCmd(t, "echo", "must-success")
+		cmd := execllel.Cmd(args[0], args[1:]...)
+		res := execllel.MustRunOne(t.Context(), cmd)
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusCompleted, res.Status)
+		require.NotNil(t, res.ExitCode)
+		require.Equal(t, 0, *res.ExitCode)
+	})
+
+	t.Run("MustRunOne panics when command fails", func(t *testing.T) {
+		args := sampleCmd(t, "exit", "4")
+		cmd := execllel.Cmd(args[0], args[1:]...)
+		require.Panics(t, func() {
+			execllel.MustRunOne(t.Context(), cmd)
+		})
+	})
+
+	t.Run("MustRunOneCmd returns result when command succeeds", func(t *testing.T) {
+		args := sampleCmd(t, "echo", "must-cmd-success")
+		res := execllel.MustRunOneCmd(t.Context(), args[0], args[1:]...)
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusCompleted, res.Status)
+		require.NotNil(t, res.ExitCode)
+		require.Equal(t, 0, *res.ExitCode)
+	})
+
+	t.Run("MustRunOneCmd panics when command fails", func(t *testing.T) {
+		args := sampleCmd(t, "exit", "5")
+		require.Panics(t, func() {
+			execllel.MustRunOneCmd(t.Context(), args[0], args[1:]...)
+		})
+	})
+}
+
+
 
 
 
