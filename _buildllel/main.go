@@ -60,7 +60,7 @@ func main() {
 
 	// 7. Build local binary (depends on verify)
 	build := hub.PipeV("build", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:build", "go", "build", "-o", "target/bin/execllel", ".").MustWait()
+		r.Cmd("id:build", "CGO_ENABLED=0", "go", "build", "-ldflags=-s -w", "-o", "target/bin/execllel", ".").MustWait()
 	}).DependsOn(verify).WithDesc("Compile local execllel binary into target/bin/")
 
 	// 8. Compile subgroup: cross-compilation targets
@@ -69,29 +69,29 @@ func main() {
 	windowsGroup := compileGroup.SubGroup("windows", "Windows cross-compilation targets")
 
 	compileLinuxAmd64 := hub.PipeV("compile-linux-amd64", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:compile-linux-amd64", "GOOS=linux", "GOARCH=amd64", "go", "build", "-o", "target/bin/execllel-linux-amd64", ".").MustWait()
+		r.Cmd("id:compile-linux-amd64", "CGO_ENABLED=0", "GOOS=linux", "GOARCH=amd64", "go", "build", "-ldflags=-s -w", "-o", "target/bin/execllel-linux-amd64", ".").MustWait()
 	}).DependsOn(verify).WithGroup(linuxGroup).WithCmd("amd64").WithDesc("Compile Linux amd64 binary")
 
 	compileLinuxArm64 := hub.PipeV("compile-linux-arm64", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:compile-linux-arm64", "GOOS=linux", "GOARCH=arm64", "go", "build", "-o", "target/bin/execllel-linux-arm64", ".").MustWait()
+		r.Cmd("id:compile-linux-arm64", "CGO_ENABLED=0", "GOOS=linux", "GOARCH=arm64", "go", "build", "-ldflags=-s -w", "-o", "target/bin/execllel-linux-arm64", ".").MustWait()
 	}).DependsOn(verify).WithGroup(linuxGroup).WithCmd("arm64").WithDesc("Compile Linux arm64 binary")
 
 	hub.Pipes("compile-linux", compileLinuxAmd64, compileLinuxArm64).
 		WithGroup(linuxGroup).WithCmd("all").WithDesc("Compile all Linux binaries in parallel")
 
 	compileDarwinAmd64 := hub.PipeV("compile-darwin-amd64", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:compile-darwin-amd64", "GOOS=darwin", "GOARCH=amd64", "go", "build", "-o", "target/bin/execllel-darwin-amd64", ".").MustWait()
+		r.Cmd("id:compile-darwin-amd64", "CGO_ENABLED=0", "GOOS=darwin", "GOARCH=amd64", "go", "build", "-ldflags=-s -w", "-o", "target/bin/execllel-darwin-amd64", ".").MustWait()
 	}).DependsOn(verify).WithGroup(darwinGroup).WithCmd("amd64").WithDesc("Compile macOS amd64 binary")
 
 	compileDarwinArm64 := hub.PipeV("compile-darwin-arm64", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:compile-darwin-arm64", "GOOS=darwin", "GOARCH=arm64", "go", "build", "-o", "target/bin/execllel-darwin-arm64", ".").MustWait()
+		r.Cmd("id:compile-darwin-arm64", "CGO_ENABLED=0", "GOOS=darwin", "GOARCH=arm64", "go", "build", "-ldflags=-s -w", "-o", "target/bin/execllel-darwin-arm64", ".").MustWait()
 	}).DependsOn(verify).WithGroup(darwinGroup).WithCmd("arm64").WithDesc("Compile macOS arm64 binary")
 
 	hub.Pipes("compile-darwin", compileDarwinAmd64, compileDarwinArm64).
 		WithGroup(darwinGroup).WithCmd("all").WithDesc("Compile all macOS binaries in parallel")
 
 	compileWindowsAmd64 := hub.PipeV("compile-windows-amd64", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:compile-windows-amd64", "GOOS=windows", "GOARCH=amd64", "go", "build", "-o", "target/bin/execllel-windows-amd64.exe", ".").MustWait()
+		r.Cmd("id:compile-windows-amd64", "CGO_ENABLED=0", "GOOS=windows", "GOARCH=amd64", "go", "build", "-ldflags=-s -w", "-o", "target/bin/execllel-windows-amd64.exe", ".").MustWait()
 	}).DependsOn(verify).WithGroup(windowsGroup).WithCmd("amd64").WithDesc("Compile Windows amd64 binary")
 
 	hub.Pipes("compile-windows", compileWindowsAmd64).
