@@ -30,6 +30,7 @@ type ExecutionFlags struct {
 	FastFail          bool
 	Color             string
 	SkipCommands      []string
+	ShowCmds          bool
 }
 
 // AddExecutionFlags registers execution flags onto the given cobra.Command.
@@ -42,6 +43,7 @@ func AddExecutionFlags(cmd *cobra.Command, flags *ExecutionFlags) {
 	cmd.Flags().BoolVar(&flags.FastFail, "fast-fail", false, "Do not start any new commands if a command fails (waits for currently running commands)")
 	cmd.Flags().StringVar(&flags.Color, "color", "auto", "Configure color output (auto, always, never)")
 	cmd.Flags().StringSliceVarP(&flags.SkipCommands, "skip-commands", "S", nil, "Skip execution of commands by ID (comma-separated, or /regex/)")
+	cmd.Flags().BoolVar(&flags.ShowCmds, "show-cmds", false, "Print full command line when tasks start")
 }
 
 type syncWriter struct {
@@ -100,10 +102,11 @@ func ExecutePlan(ctx context.Context, cmd *cobra.Command, plan *plannedllel.Plan
 	var cap *capture.Capture
 	if flags.WithCapturePrefix || flags.Verbose {
 		cap = capture.New(capture.Options{
-			Out:        safeErrWriter,
-			MaxLineLen: flags.CaptureMaxLine,
-			IDWidth:    maxIDLen,
-			Color:      colorOpt,
+			Out:          safeErrWriter,
+			MaxLineLen:   flags.CaptureMaxLine,
+			IDWidth:      maxIDLen,
+			Color:        colorOpt,
+			ShowCommands: flags.ShowCmds,
 		})
 		defer func() { _ = cap.Close() }()
 	}
@@ -138,7 +141,7 @@ func ExecutePlan(ctx context.Context, cmd *cobra.Command, plan *plannedllel.Plan
 		}
 
 		if flags.Verbose && cap != nil {
-			cap.Started(c.Command.ID)
+			cap.StartedCommand(&c.Command)
 		}
 
 		if flags.WithCapturePrefix && cap != nil {

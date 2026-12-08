@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -11,6 +12,9 @@ import (
 	"github.com/infinity6-ai/execllel/internal/linewriter"
 	"github.com/infinity6-ai/execllel/must"
 )
+
+// EnvShowCommands is the environment variable used by execllel to enable printing full command lines.
+const EnvShowCommands = "EXECLLEL_SHOW_COMMANDS"
 
 // Options configures line capturing and prefixed streaming.
 type Options struct {
@@ -28,6 +32,9 @@ type Options struct {
 
 	// Color explicitly enables or disables ANSI coloring for IDs (nil = auto-detect via TTY and NO_COLOR).
 	Color *bool
+
+	// ShowCommands prints the command line when tasks start (defaults to os.Getenv(EnvShowCommands)).
+	ShowCommands bool
 }
 
 type safeWriter struct {
@@ -47,13 +54,14 @@ func (s *safeWriter) Unwrap() io.Writer {
 
 // Capture manages concurrent line prefixing for multiple command streams.
 type Capture struct {
-	opts       Options
-	safeOut    io.Writer
-	channel    *linewriter.LineWriterChannel[string]
-	drainWg    sync.WaitGroup
-	idWidth    int
-	maxLineLen int
-	color      bool
+	opts         Options
+	safeOut      io.Writer
+	channel      *linewriter.LineWriterChannel[string]
+	drainWg      sync.WaitGroup
+	idWidth      int
+	maxLineLen   int
+	color        bool
+	showCommands bool
 
 	mu      sync.Mutex
 	writers map[string][]*linewriter.LineWriter
@@ -79,14 +87,23 @@ func New(opts Options) *Capture {
 		colorEnabled = DetectColor(out)
 	}
 
+	showCmds := opts.ShowCommands
+	if !showCmds {
+		switch strings.ToLower(os.Getenv(EnvShowCommands)) {
+		case "1", "true", "yes", "always":
+			showCmds = true
+		}
+	}
+
 	c := &Capture{
-		opts:       opts,
-		safeOut:    &safeWriter{w: out},
-		channel:    linewriter.New[string](chanSize),
-		idWidth:    opts.IDWidth,
-		maxLineLen: opts.MaxLineLen,
-		color:      colorEnabled,
-		writers:    make(map[string][]*linewriter.LineWriter),
+		opts:         opts,
+		safeOut:      &safeWriter{w: out},
+		channel:      linewriter.New[string](chanSize),
+		idWidth:      opts.IDWidth,
+		maxLineLen:   opts.MaxLineLen,
+		color:        colorEnabled,
+		showCommands: showCmds,
+		writers:      make(map[string][]*linewriter.LineWriter),
 	}
 
 	c.drainWg.Add(1)
@@ -131,6 +148,24 @@ func (c *Capture) FormatID(id string) string {
 	color := c.color
 	c.mu.Unlock()
 	return FormatID(id, width, color)
+}
+
+// StartedCommand writes a standardized lifecycle start line to the output stream,
+// optionally appending the full command line if ShowCommands is enabled.
+func (c *Capture) StartedCommand(cmd *execpool.Command) {
+	if cmd == nil {
+		return
+	}
+	c.SetIDWidth(len(cmd.ID))
+	tag := c.FormatID(cmd.ID)
+	ts := c.formatTimestamp(time.Now())
+	suffix := ""
+	if c.showCommands && len(cmd.Cmd) > 0 {
+		suffix = fmt.Sprintf(": %s", strings.Join(cmd.Cmd, " "))
+	}
+	msg := fmt.Sprintf("%s %s %s started%s\n", ts, tag, FormatStars(c.color), suffix)
+	_, err := c.safeOut.Write([]byte(msg))
+	must.Must(err)
 }
 
 // Started writes a standardized lifecycle start line to the output stream.

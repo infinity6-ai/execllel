@@ -45,6 +45,9 @@ type Options struct {
 	// IDWidth sets the minimum column width for padding IDs when PrefixedOutput is true.
 	IDWidth int
 
+	// ShowCommands prints the full command line when tasks start (defaults to os.Getenv(capture.EnvShowCommands)).
+	ShowCommands bool
+
 	// MaxLineLen sets the maximum line byte length before chunking (0 = default 64KB).
 	MaxLineLen int
 
@@ -80,10 +83,11 @@ func New(ctx context.Context, opts Options) *Runner {
 		}
 
 		cap = capture.New(capture.Options{
-			Out:        out,
-			IDWidth:    opts.IDWidth,
-			MaxLineLen: opts.MaxLineLen,
-			Color:      opts.Color,
+			Out:          out,
+			IDWidth:      opts.IDWidth,
+			MaxLineLen:   opts.MaxLineLen,
+			Color:        opts.Color,
+			ShowCommands: opts.ShowCommands,
 		})
 	}
 
@@ -111,7 +115,7 @@ func New(ctx context.Context, opts Options) *Runner {
 			}
 
 			if logLifecycle && cap != nil {
-				cap.Started(cmd.ID)
+				cap.StartedCommand(cmd)
 			}
 
 			if cap != nil {

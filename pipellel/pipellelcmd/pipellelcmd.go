@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/infinity6-ai/execllel/capture"
 	"github.com/infinity6-ai/execllel/execllel"
 	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/must"
@@ -67,9 +68,10 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 	if desc == "" {
 		desc = opts.Use + " task runner"
 	}
-	longDesc := fmt.Sprintf("%s\n\nEnvironment Variables:\n  %-22s %s\n  %-22s %s",
+	longDesc := fmt.Sprintf("%s\n\nEnvironment Variables:\n  %-22s %s\n  %-22s %s\n  %-22s %s",
 		desc,
 		"EXECLLEL_MAX_PROCS", "Maximum number of parallel processes (default: host CPUs, overridable via -j)",
+		"EXECLLEL_SHOW_COMMANDS", "Print full command line when tasks start (overridable via --show-cmds)",
 		"NO_COLOR", "Disable ANSI color output (equivalent to --color never)",
 	)
 
@@ -78,6 +80,7 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 	var color string
 	var failFast bool
 	var skipCommands []string
+	var showCmds bool
 
 	rootCmd := &cobra.Command{
 		Use:   opts.Use,
@@ -88,6 +91,9 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 				procpool.SetDefault(procpool.New(maxProcs))
 				must.Must(os.Setenv(procpool.EnvMaxProcs, strconv.Itoa(maxProcs)))
 			}
+			if cmd.Flags().Changed("show-cmds") && showCmds {
+				must.Must(os.Setenv(capture.EnvShowCommands, "1"))
+			}
 			return nil
 		},
 	}
@@ -96,6 +102,7 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 	rootCmd.PersistentFlags().StringVar(&color, "color", "auto", "Configure color output (auto, always, never)")
 	rootCmd.PersistentFlags().BoolVar(&failFast, "fast-fail", false, "Abort execution of remaining pipelines if a step fails")
 	rootCmd.PersistentFlags().StringSliceVarP(&skipCommands, "skip-commands", "S", nil, "Skip execution of commands by ID (comma-separated, or /regex/)")
+	rootCmd.PersistentFlags().BoolVar(&showCmds, "show-cmds", false, "Print full command line when tasks start")
 
 	pipes := hub.All()
 
@@ -132,12 +139,21 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 					return err
 				}
 
+				isShowCmds := showCmds
+				if !isShowCmds {
+					switch strings.ToLower(os.Getenv(capture.EnvShowCommands)) {
+					case "1", "true", "yes", "always":
+						isShowCmds = true
+					}
+				}
+
 				runOpts := pipellel.Options{
 					Target:   targetName,
 					FailFast: failFast,
 					Options: execllel.Options{
 						ProcPool:       pool,
 						SkipFilter:     skipFilter,
+						ShowCommands:   isShowCmds,
 						PrefixedOutput: true,
 						Color:          colorOpt,
 					},

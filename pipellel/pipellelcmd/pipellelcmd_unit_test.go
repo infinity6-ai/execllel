@@ -5,6 +5,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/infinity6-ai/execllel/capture"
 	"github.com/infinity6-ai/execllel/execllel"
 	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/pipellel"
@@ -320,5 +321,21 @@ func TestUnitPipellelcmd_SkipCommands(t *testing.T) {
 		err := rootCmd.Execute()
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "invalid skip regex")
+	})
+}
+
+func TestUnitPipellelcmd_ShowCmds(t *testing.T) {
+	t.Run("--show-cmds prints command line in started summary", func(t *testing.T) {
+		t.Setenv(capture.EnvShowCommands, "")
+		hub := pipellel.NewHub()
+
+		hub.PipeV("my-task", func(ctx context.Context, r *execllel.Runner) {
+			r.Cmd("id:run-echo", "echo", "hello-world").MustWait()
+		})
+
+		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{Use: "app"})
+		rootCmd.SetArgs([]string{"my-task", "--show-cmds"})
+
+		require.NoError(t, rootCmd.Execute())
 	})
 }

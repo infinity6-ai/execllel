@@ -404,4 +404,56 @@ func TestUnitCapture_Timestamp(t *testing.T) {
 	})
 }
 
+func TestUnitCapture_ShowCommands(t *testing.T) {
+	cmd := &execpool.Command{
+		ID:  "my-task",
+		Cmd: []string{"go", "build", "-o", "bin/app", "."},
+	}
+
+	t.Run("Disabled ShowCommands prints only started", func(t *testing.T) {
+		t.Setenv(capture.EnvShowCommands, "")
+		var outBuf bytes.Buffer
+		cap := capture.New(capture.Options{
+			Out:          &outBuf,
+			Color:        boolPtr(false),
+			ShowCommands: false,
+		})
+		defer func() { _ = cap.Close() }()
+
+		cap.StartedCommand(cmd)
+		out := outBuf.String()
+		require.Contains(t, out, "my-task * * started\n")
+		require.NotContains(t, out, "go build")
+	})
+
+	t.Run("Enabled ShowCommands prints full command line", func(t *testing.T) {
+		t.Setenv(capture.EnvShowCommands, "")
+		var outBuf bytes.Buffer
+		cap := capture.New(capture.Options{
+			Out:          &outBuf,
+			Color:        boolPtr(false),
+			ShowCommands: true,
+		})
+		defer func() { _ = cap.Close() }()
+
+		cap.StartedCommand(cmd)
+		out := outBuf.String()
+		require.Contains(t, out, "my-task * * started: go build -o bin/app .\n")
+	})
+
+	t.Run("EnvShowCommands environment variable enables command printing", func(t *testing.T) {
+		t.Setenv(capture.EnvShowCommands, "1")
+		var outBuf bytes.Buffer
+		cap := capture.New(capture.Options{
+			Out:   &outBuf,
+			Color: boolPtr(false),
+		})
+		defer func() { _ = cap.Close() }()
+
+		cap.StartedCommand(cmd)
+		out := outBuf.String()
+		require.Contains(t, out, "my-task * * started: go build -o bin/app .\n")
+	})
+}
+
 
