@@ -107,8 +107,20 @@ must.Must(err)
 
 ### Running Tests
 
-To run unit tests, use the following command:
+To run unit tests:
 
 ```bash
+./build.sh test
+# or:
 go test -run '^TestUnit.*$' ./...
 ```
+
+To run manual tests:
+
+```bash
+./build.sh test-manual
+# or:
+go test -run '^TestManual.*$' ./...
+```
+
+Manual tests (`TestManual*`) must never run during standard builds or `./build.sh test`; they are strictly executed via `./build.sh test-manual`.

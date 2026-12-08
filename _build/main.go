@@ -71,20 +71,20 @@ func main() {
 	}).WithDesc("Increment the patch number in version/version.go")
 
 	// Groups for organizing CLI subcommands
-	testGroup := pipellel.NewGroup("test", "Testing pipelines")
 	compileGroup := pipellel.NewGroup("compile", "Cross-compilation pipelines")
 
-	// 4. Test subgroup: unit and manual test suites
-	testUnit := hub.PipeV("test-unit", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:test-unit", "NO_COLOR=1", "go", "test", "-run", "^TestUnit.*$", "./...", "./_build/internal/...").MustWait()
-	}).WithGroup(testGroup).WithCmd("unit").WithDesc("Run unit test suite")
+	// 4. Test suites: unit tests and manual tests
+	test := hub.PipeV("test", func(ctx context.Context, r *execllel.Runner) {
+		r.Cmd("id:test", "NO_COLOR=1", "go", "test", "-run", "^TestUnit.*$", "./...", "./_build/internal/...").MustWait()
+	}).WithDesc("Run unit test suite")
 
-	testManual := hub.PipeV("test-manual", func(ctx context.Context, r *execllel.Runner) {
+	// Alias test-unit to test
+	hub.Pipes("test-unit", test).WithDesc("Run unit test suite (alias for test)")
+
+	// Manual test suite: runs only when explicitly invoked
+	hub.PipeV("test-manual", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("id:test-manual", "NO_COLOR=1", "go", "test", "-run", "^TestManual.*$", "./...").MustWait()
-	}).WithGroup(testGroup).WithCmd("manual").WithDesc("Run manual test suite")
-
-	// Parent test command: runs both unit and manual in parallel
-	hub.Pipes("test", testUnit, testManual).WithDesc("Run full test suite (unit and manual)")
+	}).WithDesc("Run manual test suite")
 
 	// 5. Run linter (go vet)
 	lint := hub.PipeV("lint", func(ctx context.Context, r *execllel.Runner) {
@@ -92,7 +92,7 @@ func main() {
 	}).WithDesc("Run go vet static analysis")
 
 	// 6. Verify: runs unit tests and linter in parallel
-	verify := hub.Pipes("verify", testUnit, lint).WithDesc("Run unit tests and linter in parallel")
+	verify := hub.Pipes("verify", test, lint).WithDesc("Run unit tests and linter in parallel")
 
 	// 7. Build local binary (depends on verify)
 	build := hub.PipeV("build", func(ctx context.Context, r *execllel.Runner) {
