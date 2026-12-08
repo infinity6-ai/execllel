@@ -74,17 +74,13 @@ func main() {
 	// Groups for organizing CLI subcommands
 	compileGroup := pipellel.NewGroup("compile", "Cross-compilation pipelines")
 
-	var testExtraArgs []string
-
 	// 5. Test suite (runs go vet and unit tests in parallel, runs after tidy)
 	test := hub.PipeV("test", func(ctx context.Context, r *execllel.Runner) {
 		vetJob := r.Cmd("id:vet", "go", "vet", "./...", "./_build", "./_build/internal/...")
-		testCmd := append([]string{"go", "test", "-run", "^TestUnit.*$", "./...", "./_build/internal/..."}, testExtraArgs...)
-		testJob := r.Cmd("id:test", testCmd...)
+		testJob := r.Cmd("id:test", "go", "test", "-run", "^TestUnit.*$", "./...", "./_build/internal/...")
 		vetJob.MustWait()
 		testJob.MustWait()
-	}).DependsOn(tidy).WithExtraArgs(&testExtraArgs).
-		WithDesc("Run go vet and unit test suite in parallel (extra args passed to go test after --)")
+	}).DependsOn(tidy).WithDesc("Run go vet and unit test suite in parallel")
 
 	// Alias test-unit to test
 	hub.Pipes("test-unit", test).WithDesc("Run unit test suite (alias for test)")
