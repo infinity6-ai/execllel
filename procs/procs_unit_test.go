@@ -382,6 +382,20 @@ func TestUnitProc_ExecutionThroughRunner(t *testing.T) {
 		})
 	})
 
+	t.Run("Runs virtual proc via p.Name() method in r.Cmd", func(t *testing.T) {
+		echoProc, ok := procs.Get("test-echo.llel")
+		require.True(t, ok)
+
+		check(t, testScenario{
+			runFunc: func(t *testing.T, r *execllel.Runner, out *bytes.Buffer) {
+				r.Cmd("id:echo-proc", echoProc.Name(), "--force")
+			},
+			validate: func(t *testing.T, output string) {
+				require.Contains(t, output, "echo-proc 1 - --force")
+			},
+		})
+	})
+
 	t.Run("Runs multiple virtual procs concurrently respecting pool concurrency", func(t *testing.T) {
 		check(t, testScenario{
 			runFunc: func(t *testing.T, r *execllel.Runner, out *bytes.Buffer) {
