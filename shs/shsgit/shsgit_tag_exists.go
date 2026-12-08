@@ -45,11 +45,9 @@ var (
 
 			// 2. Query remote origin live without downloading objects (~50ms)
 			if !found && !*localOnly {
-				cmd := executil.Cmd("git", "ls-remote", "--tags", *remote, "refs/tags/"+tag).CaptureStdoutOnly()
-				if os.Getenv("GIT_SSH_COMMAND") == "" {
-					cmd.Env("GIT_SSH_COMMAND", "ssh")
-				}
-				res := cmd.Run()
+				res := executil.Cmd("git", "ls-remote", "--tags", *remote, "refs/tags/"+tag).
+					CaptureStdoutOnly().
+					Run()
 				if res.IsSuccess() && len(res.StdoutString()) > 0 {
 					found = true
 					locations = append(locations, "on "+*remote)
