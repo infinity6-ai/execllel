@@ -53,26 +53,55 @@ function cmd_release_exists() {
   fi
 }
 
-function cmd_release() {
+function cmd_release_check() {
   local _version="${1:-$(cmd_version)}"
-  [ ! -z "$_version" ]
-  [ -z "$(git status -s "$@")" ]
+  if [ -z "$_version" ]; then
+    echo "error: release version cannot be empty" 1>&2
+    return 1
+  fi
+
+  echo "==> Pre-flight check: verifying working tree is clean..."
+  if [ -n "$(git status -s)" ]; then
+    echo "error: uncommitted changes in working directory:" 1>&2
+    git status -s 1>&2
+    return 1
+  fi
+
   if git rev-parse --verify '@{u}' >/dev/null 2>&1; then
-    [ "x0" == "x$(git rev-list --count '@{u}..HEAD')" ]
+    local _unpushed
+    _unpushed=$(git rev-list --count '@{u}..HEAD')
+    if [ "$_unpushed" -ne 0 ]; then
+      echo "error: branch has $_unpushed unpushed commits relative to upstream '@{u}'" 1>&2
+      return 1
+    fi
+  fi
+
+  echo "==> Pre-flight check: verifying release tag $_version does not exist..."
+  if ! cmd_release_exists --not "$_version"; then
+    return 1
+  fi
+
+  echo "==> Pre-flight check: OK (ready for release $_version)"
+}
+
+function cmd_release_tag() {
+  local _version="${1:-$(cmd_version)}"
+  if [ -z "$_version" ]; then
+    echo "error: release version cannot be empty" 1>&2
+    return 1
   fi
   local _tag="$_version"
-  if cmd_release_exists "$_version"; then
-    echo "tag already exists: $_tag" 1>&2
-    false
-  else
-    if [ -n "$(git status -s)" ]; then
-      git add .
-      git commit -m "release: $_tag"
-      git push origin HEAD 2>/dev/null || git push || true
-    fi
-    git tag "$_tag"
-    git push origin "$_tag" 2>/dev/null || git push origin "$_tag" || true
-  fi
+
+  echo "==> Creating Git release tag: $_tag"
+  git tag "$_tag"
+
+  echo "==> Pushing Git release tag $_tag to origin..."
+  git push origin "$_tag" 2>/dev/null || git push origin "$_tag" || true
+  echo "==> Successfully tagged and pushed $_tag"
+}
+
+function cmd_release() {
+  cmd_release_tag "$@"
 }
 
 function cmd_release_push() {

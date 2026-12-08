@@ -162,9 +162,10 @@ func main() {
 		r.Cmd(cmdArgs[0], cmdArgs[1:]...).MustWait()
 	}).WithGroup(releaseGroup).WithCmd("exists").WithDesc("Check if Git release tag already exists")
 
-	hub.PipeV("release-do", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("bash", "_buildllel/internal/cmds.sh", "release").MustWait()
-	}).DependsOn(verify).WithGroup(releaseGroup).WithCmd("do").WithDesc("Tag and push Git release after verification")
+	// Pre-flight check: validates clean git status, upstream tracking, and tag absence
+	releaseCheck := hub.PipeV("release-check", func(ctx context.Context, r *execllel.Runner) {
+		r.Cmd("id:release-check", "bash", "_buildllel/internal/cmds.sh", "release_check").MustWait()
+	}).WithGroup(releaseGroup).WithCmd("check").WithDesc("Pre-flight check: verify clean status, synced upstream, tag does not exist")
 
 	var pushLatest bool
 
@@ -182,6 +183,28 @@ func main() {
 		r.Cmd(cmdArgs[0], cmdArgs[1:]...).MustWait()
 	}).DependsOn(distPipe).WithGroup(releaseGroup).WithCmd("push").
 		WithDesc("Publish distribution artifacts to orphaned gh-pages branch (edge by default)")
+
+	// release-dist guarantees dist is only built AFTER release-check passes
+	releaseDist := hub.Pipe("release-dist", func(ctx context.Context, r *execllel.Runner) error {
+		return hub.Run(ctx, pipellel.Options{
+			Target: "dist",
+			Options: execllel.Options{
+				PrefixedOutput: true,
+			},
+		})
+	}).DependsOn(releaseCheck)
+
+	// Create and push Git release tag
+	releaseTag := hub.PipeV("release-tag", func(ctx context.Context, r *execllel.Runner) {
+		r.Cmd("id:release-tag", "bash", "_buildllel/internal/cmds.sh", "release_tag").MustWait()
+	}).DependsOn(releaseDist).WithGroup(releaseGroup).WithCmd("tag").
+		WithDesc("Create and push Git release tag after pre-flight check and packaging")
+
+	// Full release lifecycle: check -> verify -> compile -> dist -> tag -> push (edge + latest)
+	hub.PipeV("release-do", func(ctx context.Context, r *execllel.Runner) {
+		r.Cmd("id:release-push", "bash", "_buildllel/internal/cmds.sh", "release_push", "--push-latest").MustWait()
+	}).DependsOn(releaseTag).WithGroup(releaseGroup).WithCmd("do").
+		WithDesc("Full release lifecycle (check -> verify -> compile -> dist -> tag -> push latest)")
 
 	// 11. All: complete build lifecycle (clean -> tidy -> verify -> build -> compile -> dist)
 	hub.Pipes("all", clean, tidy, build, distPipe).WithDesc("Execute full build lifecycle (clean, tidy, verify, build, dist)")
