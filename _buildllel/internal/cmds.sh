@@ -37,11 +37,18 @@ function cmd_release() {
 }
 
 function cmd_release_push() {
-  local _channel="${1?"release channel/version is required (must be 'latest' or 'edge')"}"
-  if [ "$_channel" != "latest" ] && [ "$_channel" != "edge" ]; then
-    echo "invalid release channel: '$_channel' (must be 'latest' or 'edge')" 1>&2
-    return 1
-  fi
+  local _push_latest=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --push-latest|-l|latest|true|1)
+        _push_latest=1
+        shift
+        ;;
+      *)
+        shift
+        ;;
+    esac
+  done
 
   local _dist_dir="target/dist"
   if [ ! -d "$_dist_dir" ] || [ -z "$(ls -A "$_dist_dir" 2>/dev/null)" ]; then
@@ -61,7 +68,13 @@ function cmd_release_push() {
   _tmp_dir="$(mktemp -d -t execllel-ghpages.XXXXXX)"
   trap 'rm -rf "$_tmp_dir"' EXIT
 
-  echo "==> Preparing gh-pages release for channel: $_channel"
+  local _channels=("edge")
+  if [ "$_push_latest" -eq 1 ]; then
+    _channels+=("latest")
+    echo "==> Preparing gh-pages release for channels: edge and latest"
+  else
+    echo "==> Preparing gh-pages release for channel: edge"
+  fi
 
   (
     cd "$_tmp_dir"
@@ -70,7 +83,7 @@ function cmd_release_push() {
     git config user.email "$(git -C "$_root_dir" config user.email 2>/dev/null || echo 'release@execllel.local')"
     git remote add origin "$_remote_url"
 
-    # Fetch existing gh-pages to preserve the other channel (e.g. edge or latest)
+    # Fetch existing gh-pages to preserve existing release channels
     if git fetch --depth 1 origin gh-pages:refs/heads/gh-pages 2>/dev/null; then
       git checkout -q gh-pages
     else
@@ -80,13 +93,14 @@ function cmd_release_push() {
     # Ensure .nojekyll exists so GitHub Pages serves raw files without Jekyll processing
     touch .nojekyll
 
-    # Update the target channel directory
-    mkdir -p "release/$_channel"
-    rm -rf "release/$_channel"/*
-    cp -r "$_root_dir/$_dist_dir"/* "release/$_channel/"
+    # Update each target channel (always edge, optionally latest)
+    for _channel in "${_channels[@]}"; do
+      echo "==> Updating channel: $_channel"
+      mkdir -p "release/$_channel"
+      rm -rf "release/$_channel"/*
+      cp -r "$_root_dir/$_dist_dir"/* "release/$_channel/"
 
-    # Generate release/$_channel/index.html listing all downloadable artifacts
-    cat <<EOF > "release/$_channel/index.html"
+      cat <<EOF > "release/$_channel/index.html"
 <!DOCTYPE html>
 <html>
 <head>
@@ -107,16 +121,17 @@ function cmd_release_push() {
   <p>Channel: <strong>$_channel</strong> | Updated: $(date -u +"%Y-%m-%d %H:%M:%SZ")</p>
   <ul>
 EOF
-    for file in $(cd "release/$_channel" && ls -1 | grep -v 'index.html' | sort); do
-      local sz
-      sz=$(ls -lh "release/$_channel/$file" | awk '{print $5}')
-      echo "    <li><a href=\"$file\">$file</a><span class=\"size\">$sz</span></li>" >> "release/$_channel/index.html"
-    done
-    cat <<EOF >> "release/$_channel/index.html"
+      for file in $(cd "release/$_channel" && ls -1 | grep -v 'index.html' | sort); do
+        local sz
+        sz=$(ls -lh "release/$_channel/$file" | awk '{print $5}')
+        echo "    <li><a href=\"$file\">$file</a><span class=\"size\">$sz</span></li>" >> "release/$_channel/index.html"
+      done
+      cat <<EOF >> "release/$_channel/index.html"
   </ul>
 </body>
 </html>
 EOF
+    done
 
     # Ensure root index.html redirects or lists available channels
     if [ ! -f "index.html" ]; then
@@ -149,8 +164,12 @@ EOF
     git add -A
     local _tree
     _tree="$(git write-tree)"
+    local _commit_msg="release(edge): $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    if [ "$_push_latest" -eq 1 ]; then
+      _commit_msg="release(edge+latest): $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    fi
     local _commit
-    _commit="$(git commit-tree "$_tree" -m "release($_channel): $(date -u +%Y-%m-%dT%H:%M:%SZ)")"
+    _commit="$(git commit-tree "$_tree" -m "$_commit_msg")"
     git update-ref refs/heads/gh-pages "$_commit"
 
     if [ "${EXECLLEL_PUSH_DRY_RUN:-0}" == "1" ]; then
@@ -161,7 +180,11 @@ EOF
     fi
   )
 
-  echo "==> Successfully released to gh-pages channel: $_channel"
+  if [ "$_push_latest" -eq 1 ]; then
+    echo "==> Successfully released to gh-pages channels: edge and latest"
+  else
+    echo "==> Successfully released to gh-pages channel: edge"
+  fi
 }
 
 _cmd="${1?"cmd is required"}"; shift; "cmd_${_cmd}" "$@"

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/infinity6-ai/execllel/_buildllel/internal/dist"
@@ -155,18 +154,22 @@ func main() {
 		r.Cmd("bash", "_buildllel/internal/cmds.sh", "release").MustWait()
 	}).DependsOn(verify).WithGroup(releaseGroup).WithCmd("do").WithDesc("Tag and push Git release after verification")
 
+	var pushLatest bool
+
 	hub.PipeV("release-push", func(ctx context.Context, r *execllel.Runner) {
-		args := pipellelcmd.Args(ctx)
-		if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
-			panic(fmt.Errorf("release channel/version is required: specify 'edge' or 'latest' (e.g. ./build.sh release push edge)"))
+		cmdArgs := []string{"id:release-push", "bash", "_buildllel/internal/cmds.sh", "release_push"}
+		isLatest := pushLatest
+		if cmd := pipellelcmd.Command(ctx); cmd != nil {
+			if l, err := cmd.Flags().GetBool("push-latest"); err == nil && l {
+				isLatest = true
+			}
 		}
-		channel := strings.ToLower(strings.TrimSpace(args[0]))
-		if channel != "latest" && channel != "edge" {
-			panic(fmt.Errorf("invalid release channel %q: must be 'latest' or 'edge'", channel))
+		if isLatest {
+			cmdArgs = append(cmdArgs, "--push-latest")
 		}
-		r.Cmd("id:release-push", "bash", "_buildllel/internal/cmds.sh", "release_push", channel).MustWait()
-	}).DependsOn(distPipe).WithGroup(releaseGroup).WithCmd("push <edge|latest>").
-		WithDesc("Publish distribution artifacts to orphaned gh-pages branch <edge|latest>")
+		r.Cmd(cmdArgs[0], cmdArgs[1:]...).MustWait()
+	}).DependsOn(distPipe).WithGroup(releaseGroup).WithCmd("push").
+		WithDesc("Publish distribution artifacts to orphaned gh-pages branch (edge by default)")
 
 	// 11. All: complete build lifecycle (clean -> tidy -> verify -> build -> compile -> dist)
 	hub.Pipes("all", clean, tidy, build, distPipe).WithDesc("Execute full build lifecycle (clean, tidy, verify, build, dist)")
@@ -175,5 +178,8 @@ func main() {
 		Use:   "buildllel",
 		Short: "Execllel project build tool and task runner",
 	})
+	if pushCmd, _, err := cmd.Find([]string{"release", "push"}); err == nil && pushCmd != nil {
+		pushCmd.Flags().BoolVarP(&pushLatest, "push-latest", "l", false, "Also publish artifacts to the 'latest' release channel")
+	}
 	errutil.Check(cmd.Execute())
 }

@@ -124,4 +124,29 @@ func TestUnitPipellelcmd_Subgroups(t *testing.T) {
 		require.NoError(t, rootCmd.Execute())
 		require.Equal(t, []string{"staging"}, receivedArgs)
 	})
+
+	t.Run("Command retrieves active *cobra.Command and parses custom flags", func(t *testing.T) {
+		hub := pipellel.NewHub()
+
+		var flagVal bool
+		hub.PipeV("deploy-flag", func(ctx context.Context, r *execllel.Runner) {
+			cmd := pipellelcmd.Command(ctx)
+			require.NotNil(t, cmd)
+			val, err := cmd.Flags().GetBool("custom-flag")
+			require.NoError(t, err)
+			flagVal = val
+		}).WithDesc("Deploy with flag")
+
+		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{
+			Use: "app",
+		})
+
+		depCmd, _, err := rootCmd.Find([]string{"deploy-flag"})
+		require.NoError(t, err)
+		depCmd.Flags().BoolP("custom-flag", "c", false, "Custom flag")
+
+		rootCmd.SetArgs([]string{"deploy-flag", "-c"})
+		require.NoError(t, rootCmd.Execute())
+		require.True(t, flagVal)
+	})
 }

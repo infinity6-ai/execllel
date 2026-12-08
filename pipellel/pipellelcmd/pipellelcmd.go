@@ -11,6 +11,7 @@ import (
 )
 
 type argsKey struct{}
+type cmdKey struct{}
 
 // Args retrieves the command positional arguments passed to the pipeline via the CLI context.
 func Args(ctx context.Context) []string {
@@ -19,6 +20,17 @@ func Args(ctx context.Context) []string {
 	}
 	if a, ok := ctx.Value(argsKey{}).([]string); ok {
 		return a
+	}
+	return nil
+}
+
+// Command retrieves the active *cobra.Command executing the pipeline from context.
+func Command(ctx context.Context) *cobra.Command {
+	if ctx == nil {
+		return nil
+	}
+	if c, ok := ctx.Value(cmdKey{}).(*cobra.Command); ok {
+		return c
 	}
 	return nil
 }
@@ -93,6 +105,7 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 				}
 
 				runCtx := context.WithValue(cmd.Context(), argsKey{}, args)
+				runCtx = context.WithValue(runCtx, cmdKey{}, cmd)
 				return hub.Run(runCtx, runOpts)
 			},
 		}
