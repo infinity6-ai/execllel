@@ -26,18 +26,12 @@ Per `GEMINI.md`:
 - [x] Replace `bash _build/internal/cmds.sh release_exists` in `release-exists` pipe in `_build/main.go`.
 
 ### 2. Migrate `release-check` to Pure Go
-- [ ] Implement Git pre-flight checks directly in Go (`shs/shsgit/` or virtual proc):
-  - **Working Tree Cleanliness**:
-    - Inspect output of `git status --porcelain`.
-    - *Note*: Git returns exit code 0 even when dirty. Must capture output, check if non-empty, and report uncommitted changes to stderr before failing.
-  - **Upstream Sync**:
-    - First check if upstream tracking branch exists via `git rev-parse --verify @{u}` (to prevent fatal errors on unattached branches).
-    - If tracking branch exists, inspect `git rev-list --count @{u}..HEAD`.
-    - Parse integer count; fail if count > 0 with descriptive error message.
-  - **Tag Absence**:
-    - Invoke `shsgit.TagExists` (or its underlying logic) with `--not` for the current version.
-- [ ] Add unit tests in `shs/shsgit/` for pre-flight check logic covering clean, dirty, unpushed, and un-tracked scenarios using `testify/require`.
-- [ ] Replace `bash _build/internal/cmds.sh release_check` in `release-check` pipe in `_build/main.go`.
+- [x] Implement Git pre-flight checks directly in Go (`shs/shsgit/` virtual procs):
+  - **Working Tree Cleanliness**: `PorcelainCheck` (`shs/git/porcelain-check.llel`).
+  - **Upstream Sync**: `UpstreamCheck` (`shs/git/upstream-check.llel`).
+  - **Tag Absence**: `TagExists` (`shs/git/tag-exists.llel` with `--not`).
+- [x] Add unit tests in `shs/shsgit/` covering clean, dirty, unpushed, and un-tracked scenarios using `testify/require`.
+- [x] Replace `bash _build/internal/cmds.sh release_check` in `release-check` pipe in `_build/main.go`.
 
 ### 3. Migrate `release-tag` to Pure Go
 - [ ] Implement tag creation and push directly using `r.Cmd`:

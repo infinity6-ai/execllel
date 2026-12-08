@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/infinity6-ai/execllel/internal/executil"
+	"github.com/infinity6-ai/execllel/must"
 	"github.com/infinity6-ai/execllel/procs"
 	"github.com/spf13/pflag"
 )
@@ -15,20 +16,18 @@ var (
 	// Supports --not / -n to invert the check (succeeds if tag does NOT exist).
 	TagExists = procs.Register(&procs.Proc{
 		Name: "shs/git/tag-exists.llel",
-		Run: func() error {
+		Run: must.Catch(func() {
 			fs := pflag.NewFlagSet("tag-exists", pflag.ContinueOnError)
 			notExists := fs.BoolP("not", "n", false, "Fail if the release tag already exists (succeed if it does not)")
 			localOnly := fs.Bool("local-only", false, "Check local tags only")
 			remoteOnly := fs.Bool("remote-only", false, "Check remote tags only")
 			remote := fs.StringP("remote", "r", "origin", "Remote repository name")
 
-			if err := fs.Parse(os.Args[1:]); err != nil {
-				return err
-			}
+			must.Must(fs.Parse(os.Args[1:]))
 
 			tag := fs.Arg(0)
 			if tag == "" {
-				return fmt.Errorf("shs/git/tag-exists: tag argument is required")
+				must.Must(fmt.Errorf("shs/git/tag-exists: tag argument is required"))
 			}
 
 			found := false
@@ -58,20 +57,19 @@ var (
 				if found {
 					locStr := strings.Join(locations, ", ")
 					fmt.Fprintf(os.Stderr, "error: tag %q already exists (%s)\n", tag, locStr)
-					return fmt.Errorf("tag %q already exists (%s)", tag, locStr)
+					must.Must(fmt.Errorf("tag %q already exists (%s)", tag, locStr))
 				}
 				fmt.Printf("tag %q does not exist\n", tag)
-				return nil
+				return
 			}
 
 			if !found {
 				fmt.Fprintf(os.Stderr, "error: tag %q does not exist\n", tag)
-				return fmt.Errorf("tag %q does not exist", tag)
+				must.Must(fmt.Errorf("tag %q does not exist", tag))
 			}
 
 			locStr := strings.Join(locations, ", ")
 			fmt.Printf("tag %q exists (%s)\n", tag, locStr)
-			return nil
-		},
+		}),
 	})
 )

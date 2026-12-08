@@ -193,7 +193,9 @@ func main() {
 
 	// Pre-flight check: validates clean git status, upstream tracking, and tag absence
 	releaseCheck := hub.PipeV("release-check", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:release-check", "bash", "_build/internal/cmds.sh", "release_check").MustWait()
+		shsgit.PorcelainCheck.Cmd(r, "id:check-clean").MustWait()
+		shsgit.UpstreamCheck.Cmd(r, "id:check-upstream").MustWait()
+		shsgit.TagExists.Cmd(r, "id:check-tag", "--not", version.Version()).MustWait()
 	}).WithGroup(releaseGroup).WithCmd("check").WithDesc("Pre-flight check: verify clean status, synced upstream, tag does not exist")
 
 	var pushLatest bool
