@@ -3,6 +3,7 @@ package pipellel_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -312,5 +313,37 @@ func TestUnitHub_ExecutionDAG(t *testing.T) {
 		// Downstream unstarted pipes never started
 		require.NotContains(t, executed, "queued-pipe")
 		require.NotContains(t, executed, "master")
+	})
+
+	t.Run("Deduplicates root errors across multiple converging DAG dependency paths", func(t *testing.T) {
+		hub := pipellel.NewHub()
+
+		rootFail := hub.Pipe("root-fail", func(ctx context.Context, r *execllel.Runner) error {
+			return fmt.Errorf("root cause failure")
+		})
+
+		// Create 5 intermediate branches all depending on rootFail
+		var branches []*pipellel.Pipe
+		for i := 1; i <= 5; i++ {
+			b := hub.PipeV(fmt.Sprintf("branch-%d", i), func(ctx context.Context, r *execllel.Runner) {}).
+				DependsOn(rootFail)
+			branches = append(branches, b)
+		}
+
+		// Master target depends on all 5 branches
+		hub.Pipes("master-target", branches...)
+
+		err := hub.Run(t.Context(), pipellel.Options{Target: "master-target"})
+		require.Error(t, err)
+
+		errStr := err.Error()
+		// Root cause must appear exactly once
+		require.Equal(t, 1, strings.Count(errStr, "root cause failure"),
+			"root failure error should appear exactly once, got:\n%s", errStr)
+		require.Equal(t, 1, strings.Count(errStr, `pipeline "root-fail" failed`),
+			"pipeline failure message should appear exactly once, got:\n%s", errStr)
+		// Should be concise without redundant Cartesian product lines
+		lines := strings.Split(strings.TrimSpace(errStr), "\n")
+		require.Len(t, lines, 1, "expected exactly 1 error line, got %d lines:\n%s", len(lines), errStr)
 	})
 }

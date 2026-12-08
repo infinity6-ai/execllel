@@ -211,14 +211,25 @@ func (h *Hub) Get(name string) (*Pipe, bool) {
 	return p, ok
 }
 
+var errDependencyFailed = errors.New("prerequisite dependency failed")
+
 // executeDAG manages the concurrent execution of pipelines while respecting dependencies.
 type executeDAG struct {
-	hub    *Hub
-	opts   Options
-	done   map[string]chan struct{}
-	errs   map[string]error
-	mu     sync.Mutex
-	failed bool
+	hub        *Hub
+	opts       Options
+	done       map[string]chan struct{}
+	errs       map[string]error
+	rootErrors []error
+	seenRoots  map[string]bool
+	mu         sync.Mutex
+	failed     bool
+}
+
+func (e *executeDAG) recordRootError(name string, err error) {
+	if !e.seenRoots[name] {
+		e.seenRoots[name] = true
+		e.rootErrors = append(e.rootErrors, err)
+	}
 }
 
 func (e *executeDAG) runPipe(ctx context.Context, name string) error {
@@ -238,6 +249,7 @@ func (e *executeDAG) runPipe(ctx context.Context, name string) error {
 			e.mu.Lock()
 			err := fmt.Errorf("unknown pipeline: %s", name)
 			e.errs[name] = err
+			e.recordRootError(name, err)
 			e.failed = true
 			e.mu.Unlock()
 			close(ch)
@@ -247,7 +259,7 @@ func (e *executeDAG) runPipe(ctx context.Context, name string) error {
 		// Wait for all dependencies concurrently
 		if len(pipe.Deps) > 0 {
 			var wg sync.WaitGroup
-			var depErrs []error
+			var depFailed bool
 			var depMu sync.Mutex
 
 			for _, dep := range pipe.Deps {
@@ -256,16 +268,16 @@ func (e *executeDAG) runPipe(ctx context.Context, name string) error {
 					defer wg.Done()
 					if err := e.runPipe(ctx, d); err != nil {
 						depMu.Lock()
-						depErrs = append(depErrs, err)
+						depFailed = true
 						depMu.Unlock()
 					}
 				}(dep)
 			}
 			wg.Wait()
 
-			if len(depErrs) > 0 {
+			if depFailed {
 				e.mu.Lock()
-				err := fmt.Errorf("dependency failed for %s: %w", name, errors.Join(depErrs...))
+				err := errDependencyFailed
 				e.errs[name] = err
 				e.failed = true
 				e.mu.Unlock()
@@ -295,7 +307,9 @@ func (e *executeDAG) runPipe(ctx context.Context, name string) error {
 
 		e.mu.Lock()
 		if runErr != nil {
-			e.errs[name] = fmt.Errorf("pipeline %s failed: %w", name, runErr)
+			rootErr := fmt.Errorf("pipeline %q failed: %w", name, runErr)
+			e.errs[name] = rootErr
+			e.recordRootError(name, rootErr)
 			e.failed = true
 		}
 		e.mu.Unlock()
@@ -326,10 +340,27 @@ func (h *Hub) Run(ctx context.Context, opts Options) error {
 	}
 
 	dag := &executeDAG{
-		hub:  h,
-		opts: opts,
-		done: make(map[string]chan struct{}),
-		errs: make(map[string]error),
+		hub:       h,
+		opts:      opts,
+		done:      make(map[string]chan struct{}),
+		errs:      make(map[string]error),
+		seenRoots: make(map[string]bool),
 	}
-	return dag.runPipe(ctx, opts.Target)
+	err := dag.runPipe(ctx, opts.Target)
+	if err == nil {
+		return nil
+	}
+
+	dag.mu.Lock()
+	defer dag.mu.Unlock()
+
+	if len(dag.rootErrors) > 0 {
+		return errors.Join(dag.rootErrors...)
+	}
+
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
+	return err
 }
