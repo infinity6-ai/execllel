@@ -5,13 +5,52 @@ function cmd_version() {
 }
 
 function cmd_release_exists() {
-  local _version="${1:-$(cmd_version)}"
+  local _not=0
+  local _version=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --not|-n)
+        _not=1
+        shift
+        ;;
+      *)
+        _version="$1"
+        shift
+        ;;
+    esac
+  done
+
+  if [ -z "$_version" ]; then
+    _version="$(cmd_version)"
+  fi
   [ ! -z "$_version" ]
   git fetch --tags origin 2>/dev/null || git fetch --tags 2>/dev/null || true
-  git rev-parse -q --verify "refs/tags/$_version" >/dev/null 2>&1 || \
-    git rev-parse -q --verify "refs/tags/$_version^{commit}" >/dev/null 2>&1 || \
-    git tag -l | grep -q "^$_version$" || \
-    [ -n "$(git ls-remote --tags origin "refs/tags/$_version" 2>/dev/null)" ]
+
+  local _found=0
+  if git rev-parse -q --verify "refs/tags/$_version" >/dev/null 2>&1 || \
+     git rev-parse -q --verify "refs/tags/$_version^{commit}" >/dev/null 2>&1 || \
+     git tag -l | grep -q "^$_version$" || \
+     [ -n "$(git ls-remote --tags origin "refs/tags/$_version" 2>/dev/null)" ]; then
+    _found=1
+  fi
+
+  if [ "$_not" -eq 1 ]; then
+    if [ "$_found" -eq 1 ]; then
+      echo "error: release tag already exists: $_version" 1>&2
+      return 1
+    else
+      echo "==> release tag does not exist: $_version"
+      return 0
+    fi
+  else
+    if [ "$_found" -eq 1 ]; then
+      echo "==> release tag exists: $_version"
+      return 0
+    else
+      echo "error: release tag does not exist: $_version" 1>&2
+      return 1
+    fi
+  fi
 }
 
 function cmd_release() {

@@ -146,8 +146,20 @@ func main() {
 	// 10. Release operations
 	releaseGroup := pipellel.NewGroup("release", "Git release operations")
 
+	var notExists bool
+
 	hub.PipeV("release-exists", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("bash", "_buildllel/internal/cmds.sh", "release_exists").MustWait()
+		cmdArgs := []string{"id:release-exists", "bash", "_buildllel/internal/cmds.sh", "release_exists"}
+		isNot := notExists
+		if cmd := pipellelcmd.Command(ctx); cmd != nil {
+			if n, err := cmd.Flags().GetBool("not"); err == nil && n {
+				isNot = true
+			}
+		}
+		if isNot {
+			cmdArgs = append(cmdArgs, "--not")
+		}
+		r.Cmd(cmdArgs[0], cmdArgs[1:]...).MustWait()
 	}).WithGroup(releaseGroup).WithCmd("exists").WithDesc("Check if Git release tag already exists")
 
 	hub.PipeV("release-do", func(ctx context.Context, r *execllel.Runner) {
@@ -178,6 +190,9 @@ func main() {
 		Use:   "buildllel",
 		Short: "Execllel project build tool and task runner",
 	})
+	if existsCmd, _, err := cmd.Find([]string{"release", "exists"}); err == nil && existsCmd != nil {
+		existsCmd.Flags().BoolVarP(&notExists, "not", "n", false, "Fail if the release tag already exists (succeed if it does not)")
+	}
 	if pushCmd, _, err := cmd.Find([]string{"release", "push"}); err == nil && pushCmd != nil {
 		pushCmd.Flags().BoolVarP(&pushLatest, "push-latest", "l", false, "Also publish artifacts to the 'latest' release channel")
 	}
