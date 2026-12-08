@@ -81,11 +81,20 @@ func register(name string, main procs.MainFunc) Proc {
 }
 
 func init() {
-	Rm = register("shos/rm.llel", runRm)
-	Mkdir = register("shos/mkdir.llel", runMkdir)
-	Touch = register("shos/touch.llel", runTouch)
-	Cp = register("shos/cp.llel", runCp)
-	Mv = register("shos/mv.llel", runMv)
+	Rm = register("shs/shos/rm.llel", runRm)
+	procs.New("shos/rm.llel", runRm)
+
+	Mkdir = register("shs/shos/mkdir.llel", runMkdir)
+	procs.New("shos/mkdir.llel", runMkdir)
+
+	Touch = register("shs/shos/touch.llel", runTouch)
+	procs.New("shos/touch.llel", runTouch)
+
+	Cp = register("shs/shos/cp.llel", runCp)
+	procs.New("shos/cp.llel", runCp)
+
+	Mv = register("shs/shos/mv.llel", runMv)
+	procs.New("shos/mv.llel", runMv)
 }
 
 func runRm() error {

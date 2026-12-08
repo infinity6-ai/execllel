@@ -8,7 +8,7 @@ import (
 
 	"github.com/infinity6-ai/execllel/execllel"
 	"github.com/infinity6-ai/execllel/procs"
-	"github.com/infinity6-ai/execllel/shos"
+	"github.com/infinity6-ai/execllel/shs/shos"
 	"github.com/stretchr/testify/require"
 )
 
@@ -73,8 +73,8 @@ func TestUnitShos_Rm(t *testing.T) {
 
 	t.Run("shos.Rm.Command returns unsubmitted command", func(t *testing.T) {
 		cmd := shos.Rm.Command("-rf", "dummy-target")
-		require.Equal(t, "shos/rm.llel", cmd.Cmd[0])
-		require.Equal(t, []string{"shos/rm.llel", "-rf", "dummy-target"}, cmd.Cmd)
+		require.Equal(t, "shs/shos/rm.llel", cmd.Cmd[0])
+		require.Equal(t, []string{"shs/shos/rm.llel", "-rf", "dummy-target"}, cmd.Cmd)
 	})
 }
 

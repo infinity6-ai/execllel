@@ -11,7 +11,7 @@ import (
 	"github.com/infinity6-ai/execllel/pipellel"
 	"github.com/infinity6-ai/execllel/pipellel/pipellelcmd"
 	"github.com/infinity6-ai/execllel/procs"
-	"github.com/infinity6-ai/execllel/shos"
+	"github.com/infinity6-ai/execllel/shs/shos"
 	"github.com/infinity6-ai/execllel/version"
 	"github.com/spf13/pflag"
 )
