@@ -1,8 +1,8 @@
 package shs
 
 import (
-	shsgit "github.com/infinity6-ai/execllel/shs/git"
-	shsos "github.com/infinity6-ai/execllel/shs/os"
+	shsgit "github.com/infinity6-ai/execllel/shs/shsgit"
+	shsos "github.com/infinity6-ai/execllel/shs/shsos"
 )
 
 var (

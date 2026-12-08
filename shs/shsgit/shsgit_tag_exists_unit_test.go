@@ -6,7 +6,7 @@ import (
 
 	"github.com/infinity6-ai/execllel/execllel"
 	"github.com/infinity6-ai/execllel/procs"
-	shsgit "github.com/infinity6-ai/execllel/shs/git"
+	shsgit "github.com/infinity6-ai/execllel/shs/shsgit"
 	"github.com/stretchr/testify/require"
 )
 

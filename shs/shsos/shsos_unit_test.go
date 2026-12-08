@@ -8,7 +8,7 @@ import (
 
 	"github.com/infinity6-ai/execllel/execllel"
 	"github.com/infinity6-ai/execllel/procs"
-	shsos "github.com/infinity6-ai/execllel/shs/os"
+	shsos "github.com/infinity6-ai/execllel/shs/shsos"
 	"github.com/stretchr/testify/require"
 )
 
