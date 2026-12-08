@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -13,6 +14,32 @@ import (
 
 	"github.com/infinity6-ai/execllel/internal/errutil"
 )
+
+// EnvProc is the environment variable used by execllel to trigger virtual proc execution.
+const EnvProc = "EXECLLEL_PROC"
+
+// ProcResolver determines if a command name corresponds to a registered virtual proc.
+type ProcResolver interface {
+	HasProc(name string) bool
+}
+
+var (
+	procResolverMu sync.RWMutex
+	procResolver   ProcResolver
+)
+
+// RegisterProcResolver registers a global resolver for virtual procs.
+func RegisterProcResolver(r ProcResolver) {
+	procResolverMu.Lock()
+	defer procResolverMu.Unlock()
+	procResolver = r
+}
+
+func getProcResolver() ProcResolver {
+	procResolverMu.RLock()
+	defer procResolverMu.RUnlock()
+	return procResolver
+}
 
 // Options configures the execution pool.
 type Options struct {
@@ -59,6 +86,11 @@ type Execllel = Pool
 
 // New creates a new execution pool bound to ctx with the specified options.
 func New(ctx context.Context, opts Options) *Pool {
+	if p := os.Getenv(EnvProc); p != "" {
+		fmt.Fprintf(os.Stderr, "execllel: fatal: child process spawned for virtual proc %q but procs.Init() was not called at entry point (e.g. main/TestMain)\n", p)
+		os.Exit(126)
+	}
+
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -336,7 +368,54 @@ func (p *Pool) executeJob(job *Job) {
 		defer cancel()
 	}
 
-	osCmd := exec.CommandContext(cmdCtx, job.cmd.Cmd[0], job.cmd.Cmd[1:]...)
+	cmdName := job.cmd.Cmd[0]
+	resolver := getProcResolver()
+	isProc := resolver != nil && resolver.HasProc(cmdName)
+
+	var osCmd *exec.Cmd
+	if isProc {
+		exePath, err := os.Executable()
+		if err != nil {
+			job.status = StatusFailed
+			job.err = fmt.Errorf("failed to resolve executable path for virtual proc %s: %w", cmdName, err)
+			job.result.Status = StatusFailed
+			job.result.ErrMessage = job.err.Error()
+			job.mu.Unlock()
+
+			var ignoreErr bool
+			var afterErr error
+			if p.opts.AfterProcess != nil {
+				ignoreErr, afterErr = p.opts.AfterProcess(job.result)
+				if afterErr != nil {
+					hookErr := fmt.Errorf("after process hook failed for command %s: %w", job.id, afterErr)
+					job.mu.Lock()
+					if !ignoreErr {
+						job.err = fmt.Errorf("%w; %w", job.err, hookErr)
+					} else {
+						job.err = hookErr
+					}
+					job.result.ErrMessage = job.err.Error()
+					job.mu.Unlock()
+					p.recordError(job.err)
+				}
+			}
+
+			if afterErr == nil && !ignoreErr {
+				p.recordError(job.err)
+			}
+
+			close(job.doneChan)
+			p.wg.Done()
+			return
+		}
+		if absPath, err := filepath.Abs(exePath); err == nil {
+			exePath = absPath
+		}
+		osCmd = exec.CommandContext(cmdCtx, exePath)
+		osCmd.Args = append([]string{cmdName}, job.cmd.Cmd[1:]...)
+	} else {
+		osCmd = exec.CommandContext(cmdCtx, cmdName, job.cmd.Cmd[1:]...)
+	}
 	osCmd.Stdin = nil // explicitly disconnected to prevent race conditions & SIGTTIN
 
 	if job.cmd.Dir != "" {
@@ -346,6 +425,9 @@ func (p *Pool) executeJob(job *Job) {
 	env := os.Environ()
 	if len(job.cmd.Env) > 0 {
 		env = append(env, job.cmd.Env...)
+	}
+	if isProc {
+		env = append(env, EnvProc+"="+cmdName)
 	}
 	osCmd.Env = env
 
