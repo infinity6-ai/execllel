@@ -1,7 +1,6 @@
 package pipellelcmd
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -16,29 +15,44 @@ import (
 	"github.com/spf13/cobra"
 )
 
-type argsKey struct{}
-type cmdKey struct{}
-
-// Args retrieves the command positional arguments passed to the pipeline via the CLI context.
-func Args(ctx context.Context) []string {
-	if ctx == nil {
+// ExactArgs returns a validator requiring exactly n positional arguments.
+func ExactArgs(n int) pipellel.ArgsValidator {
+	return func(args []string) error {
+		if len(args) != n {
+			return fmt.Errorf("accepts %d arg(s), received %d", n, len(args))
+		}
 		return nil
 	}
-	if a, ok := ctx.Value(argsKey{}).([]string); ok {
-		return a
-	}
-	return nil
 }
 
-// Command retrieves the active *cobra.Command executing the pipeline from context.
-func Command(ctx context.Context) *cobra.Command {
-	if ctx == nil {
+// MinimumNArgs returns a validator requiring at least n positional arguments.
+func MinimumNArgs(n int) pipellel.ArgsValidator {
+	return func(args []string) error {
+		if len(args) < n {
+			return fmt.Errorf("requires at least %d arg(s), received %d", n, len(args))
+		}
 		return nil
 	}
-	if c, ok := ctx.Value(cmdKey{}).(*cobra.Command); ok {
-		return c
+}
+
+// MaximumNArgs returns a validator requiring at most n positional arguments.
+func MaximumNArgs(n int) pipellel.ArgsValidator {
+	return func(args []string) error {
+		if len(args) > n {
+			return fmt.Errorf("accepts at most %d arg(s), received %d", n, len(args))
+		}
+		return nil
 	}
-	return nil
+}
+
+// RangeArgs returns a validator requiring between min and max positional arguments.
+func RangeArgs(min, max int) pipellel.ArgsValidator {
+	return func(args []string) error {
+		if len(args) < min || len(args) > max {
+			return fmt.Errorf("accepts between %d and %d arg(s), received %d", min, max, len(args))
+		}
+		return nil
+	}
 }
 
 // Options configures the root Cobra command generated for the Hub.
@@ -159,14 +173,22 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 					},
 				}
 
-				runCtx := context.WithValue(cmd.Context(), argsKey{}, args)
-				runCtx = context.WithValue(runCtx, cmdKey{}, cmd)
-				return hub.Run(runCtx, runOpts)
+				if pipe.ArgsTarget != nil {
+					*pipe.ArgsTarget = args
+				}
+
+				return hub.Run(cmd.Context(), runOpts)
 			},
 		}
 
 		if len(pipe.Deps) > 0 {
 			cmd.Long = pipe.Description + "\n\nRequires: " + strings.Join(pipe.Deps, ", ")
+		}
+
+		if pipe.ArgsValidator != nil {
+			cmd.Args = func(cmd *cobra.Command, args []string) error {
+				return pipe.ArgsValidator(args)
+			}
 		}
 
 		if pipe.Flags != nil {

@@ -273,26 +273,27 @@ hub.Pipes("compile-linux", compileLinuxAmd64).
     WithGroup(linuxGroup).WithCmd("all").WithDesc("Compile all Linux binaries")
 ```
 
-### Passing CLI Flags to Tasks
-Cobra command flags can be registered on generated subcommands and accessed inside pipes via `pipellelcmd.Command(ctx)`:
+### Passing CLI Flags and Arguments to Tasks
+Custom CLI flags and positional arguments are configured directly alongside the pipe definition using `.WithFlags(...)` and `.WithArgs(...)`:
 
 ```go
 var forceFlag bool
+var targetEnvs []string
 
-pipe := hub.PipeV("deploy", func(ctx context.Context, r *execllel.Runner) {
-    isForce := forceFlag
-    if cmd := pipellelcmd.Command(ctx); cmd != nil {
-        if f, err := cmd.Flags().GetBool("force"); err == nil && f {
-            isForce = true
+hub.PipeV("deploy", func(ctx context.Context, r *execllel.Runner) {
+    for _, env := range targetEnvs {
+        cmd := r.Command("deploy-tool", "--env", env)
+        if forceFlag {
+            cmd = cmd.WithArgs("--force")
         }
+        r.Push(cmd).MustWait()
     }
-    // Use isForce...
-})
-
-cmd := pipellelcmd.New(hub, pipellelcmd.Options{Use: "build"})
-if deployCmd, _, err := cmd.Find([]string{"deploy"}); err == nil && deployCmd != nil {
-    deployCmd.Flags().BoolVarP(&forceFlag, "force", "f", false, "Force deployment")
-}
+}).
+WithDesc("Deploy to target environments").
+WithFlags(func(flags *pflag.FlagSet) {
+    flags.BoolVarP(&forceFlag, "force", "f", false, "Force deployment")
+}).
+WithArgs(&targetEnvs, pipellelcmd.MinimumNArgs(1))
 ```
 
 ---

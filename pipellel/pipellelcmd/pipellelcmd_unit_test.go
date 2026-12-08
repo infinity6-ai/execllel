@@ -112,46 +112,42 @@ func TestUnitPipellelcmd_Subgroups(t *testing.T) {
 		require.True(t, ranAPI)
 	})
 
-	t.Run("Args extracts CLI positional arguments from context", func(t *testing.T) {
+	t.Run("WithArgs binds positional arguments directly to target slice", func(t *testing.T) {
 		hub := pipellel.NewHub()
 
 		var receivedArgs []string
-		hub.PipeV("deploy", func(ctx context.Context, r *execllel.Runner) {
-			receivedArgs = pipellelcmd.Args(ctx)
-		}).WithDesc("Deploy target")
+		hub.PipeV("deploy", func(ctx context.Context, r *execllel.Runner) {}).
+			WithDesc("Deploy target").
+			WithArgs(&receivedArgs)
 
 		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{
 			Use: "app",
 		})
 
-		rootCmd.SetArgs([]string{"deploy", "staging", "--fast-fail"})
+		rootCmd.SetArgs([]string{"deploy", "staging", "us-east"})
 		require.NoError(t, rootCmd.Execute())
-		require.Equal(t, []string{"staging"}, receivedArgs)
+		require.Equal(t, []string{"staging", "us-east"}, receivedArgs)
 	})
 
-	t.Run("Command retrieves active *cobra.Command and parses custom flags", func(t *testing.T) {
+	t.Run("WithArgs validates argument count using validators", func(t *testing.T) {
 		hub := pipellel.NewHub()
 
-		var flagVal bool
-		hub.PipeV("deploy-flag", func(ctx context.Context, r *execllel.Runner) {
-			cmd := pipellelcmd.Command(ctx)
-			require.NotNil(t, cmd)
-			val, err := cmd.Flags().GetBool("custom-flag")
-			require.NoError(t, err)
-			flagVal = val
-		}).WithDesc("Deploy with flag")
+		var receivedArgs []string
+		hub.PipeV("exact", func(ctx context.Context, r *execllel.Runner) {}).
+			WithArgs(&receivedArgs, pipellelcmd.ExactArgs(2))
 
 		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{
 			Use: "app",
 		})
 
-		depCmd, _, err := rootCmd.Find([]string{"deploy-flag"})
-		require.NoError(t, err)
-		depCmd.Flags().BoolP("custom-flag", "c", false, "Custom flag")
+		rootCmd.SetArgs([]string{"exact", "arg1"})
+		err := rootCmd.Execute()
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "accepts 2 arg(s), received 1")
 
-		rootCmd.SetArgs([]string{"deploy-flag", "-c"})
+		rootCmd.SetArgs([]string{"exact", "arg1", "arg2"})
 		require.NoError(t, rootCmd.Execute())
-		require.True(t, flagVal)
+		require.Equal(t, []string{"arg1", "arg2"}, receivedArgs)
 	})
 
 	t.Run("WithFlags registers custom flags directly on pipe", func(t *testing.T) {
