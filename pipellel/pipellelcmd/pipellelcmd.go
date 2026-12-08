@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/infinity6-ai/execllel/execllel"
-	"github.com/infinity6-ai/execllel/internal/errutil"
+	"github.com/infinity6-ai/execllel/internal/must"
 	"github.com/infinity6-ai/execllel/pipellel"
 	"github.com/spf13/cobra"
 )
@@ -42,10 +42,10 @@ type Options struct {
 	Long  string
 }
 
-// Execute runs the Cobra command, catching panics with CatchAndExit and checking errors with errutil.Check.
+// Execute runs the Cobra command, catching panics with CatchAndExit and checking errors with must.Must.
 func Execute(cmd *cobra.Command) {
 	defer execllel.CatchAndExit()
-	errutil.Check(cmd.Execute())
+	must.Must(cmd.Execute())
 }
 
 // New creates a ready-to-execute *cobra.Command for the specified Hub.

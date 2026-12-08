@@ -8,7 +8,7 @@ import (
 	"github.com/infinity6-ai/execllel/_build/internal/dist"
 	"github.com/infinity6-ai/execllel/_build/internal/versioninc"
 	"github.com/infinity6-ai/execllel/execllel"
-	"github.com/infinity6-ai/execllel/internal/errutil"
+	"github.com/infinity6-ai/execllel/internal/must"
 	"github.com/infinity6-ai/execllel/pipellel"
 	"github.com/infinity6-ai/execllel/pipellel/pipellelcmd"
 	"github.com/infinity6-ai/execllel/procs"
@@ -18,12 +18,12 @@ import (
 // Virtual procs for Go-native tasks
 var (
 	cleanProc = procs.NewV("clean.llel", func() {
-		errutil.Check(os.RemoveAll("bin"))
-		errutil.Check(os.RemoveAll("target"))
+		must.Must(os.RemoveAll("bin"))
+		must.Must(os.RemoveAll("target"))
 	})
 
 	versionIncProc = procs.NewV("version-inc.llel", func() {
-		nextVer := errutil.Must(versioninc.IncrementFile("version/version.go"))
+		nextVer := must.Must1(versioninc.IncrementFile("version/version.go"))
 		fmt.Println(nextVer)
 	})
 
@@ -220,5 +220,5 @@ func main() {
 	if pushCmd, _, err := cmd.Find([]string{"release", "push"}); err == nil && pushCmd != nil {
 		pushCmd.Flags().BoolVarP(&pushLatest, "push-latest", "l", false, "Also publish artifacts to the 'latest' release channel")
 	}
-	errutil.Check(cmd.Execute())
+	must.Must(cmd.Execute())
 }

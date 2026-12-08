@@ -89,7 +89,7 @@ if err != nil {
 }
 ```
 
-For situations where a non-nil error should immediately halt execution, `errorz.Check` provides a concise and consistent way to panic. It ensures that if `err` is not `nil`, the program panics, and critically, it wraps the error in a `StructuredError` (if it isn't already) to provide consistent error reporting, and prevents panicking with a `nil` error.
+For situations where a non-nil error should immediately halt execution, `must.Must` (or `execllel.Must`) provides a concise and consistent way to panic.
 
 Instead of:
 ```go
@@ -100,7 +100,7 @@ if err != nil {
 
 Use:
 ```go
-errorz.Check(err)
+must.Must(err)
 ```
 
 ### Running Tests

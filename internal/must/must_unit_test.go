@@ -1,14 +1,14 @@
-package errutil_test
+package must_test
 
 import (
 	"errors"
 	"testing"
 
-	"github.com/infinity6-ai/execllel/internal/errutil"
+	"github.com/infinity6-ai/execllel/internal/must"
 	"github.com/stretchr/testify/require"
 )
 
-func TestUnitErrutil_Check(t *testing.T) {
+func TestUnitMust_Must(t *testing.T) {
 	type testScenario struct {
 		err       error
 		wantPanic bool
@@ -19,13 +19,13 @@ func TestUnitErrutil_Check(t *testing.T) {
 
 		if s.wantPanic {
 			require.PanicsWithValue(t, s.err, func() {
-				errutil.Check(s.err)
+				must.Must(s.err)
 			})
 			return
 		}
 
 		require.NotPanics(t, func() {
-			errutil.Check(s.err)
+			must.Must(s.err)
 		})
 	}
 
@@ -38,13 +38,13 @@ func TestUnitErrutil_Check(t *testing.T) {
 
 	t.Run("Non-nil error panics with given error", func(t *testing.T) {
 		check(t, testScenario{
-			err:       errors.New("fatal check failure"),
+			err:       errors.New("fatal must failure"),
 			wantPanic: true,
 		})
 	})
 }
 
-func TestUnitErrutil_Checkf(t *testing.T) {
+func TestUnitMust_Mustf(t *testing.T) {
 	type testScenario struct {
 		err         error
 		format      string
@@ -65,7 +65,7 @@ func TestUnitErrutil_Checkf(t *testing.T) {
 						panic(r)
 					}
 				}()
-				errutil.Checkf(s.err, s.format, s.args...)
+				must.Mustf(s.err, s.format, s.args...)
 			})
 			caughtErr, ok := caught.(error)
 			require.True(t, ok)
@@ -75,7 +75,7 @@ func TestUnitErrutil_Checkf(t *testing.T) {
 		}
 
 		require.NotPanics(t, func() {
-			errutil.Checkf(s.err, s.format, s.args...)
+			must.Mustf(s.err, s.format, s.args...)
 		})
 	}
 
@@ -100,7 +100,7 @@ func TestUnitErrutil_Checkf(t *testing.T) {
 	})
 }
 
-func TestUnitErrutil_Must(t *testing.T) {
+func TestUnitMust_Must1(t *testing.T) {
 	type testScenario struct {
 		val       string
 		err       error
@@ -113,19 +113,19 @@ func TestUnitErrutil_Must(t *testing.T) {
 
 		if s.wantPanic {
 			require.PanicsWithValue(t, s.err, func() {
-				_ = errutil.Must(s.val, s.err)
+				_ = must.Must1(s.val, s.err)
 			})
 			return
 		}
 
 		var got string
 		require.NotPanics(t, func() {
-			got = errutil.Must(s.val, s.err)
+			got = must.Must1(s.val, s.err)
 		})
 		require.Equal(t, s.wantVal, got)
 	}
 
-	t.Run("Must returns value when error is nil", func(t *testing.T) {
+	t.Run("Must1 returns value when error is nil", func(t *testing.T) {
 		check(t, testScenario{
 			val:       "success-val",
 			err:       nil,
@@ -134,7 +134,7 @@ func TestUnitErrutil_Must(t *testing.T) {
 		})
 	})
 
-	t.Run("Must panics when error is non-nil", func(t *testing.T) {
+	t.Run("Must1 panics when error is non-nil", func(t *testing.T) {
 		check(t, testScenario{
 			val:       "ignored-val",
 			err:       errors.New("must-fail"),
@@ -143,7 +143,7 @@ func TestUnitErrutil_Must(t *testing.T) {
 	})
 }
 
-func TestUnitErrutil_Must2(t *testing.T) {
+func TestUnitMust_Must2(t *testing.T) {
 	type testScenario struct {
 		v1        string
 		v2        int
@@ -158,7 +158,7 @@ func TestUnitErrutil_Must2(t *testing.T) {
 
 		if s.wantPanic {
 			require.PanicsWithValue(t, s.err, func() {
-				_, _ = errutil.Must2(s.v1, s.v2, s.err)
+				_, _ = must.Must2(s.v1, s.v2, s.err)
 			})
 			return
 		}
@@ -166,7 +166,7 @@ func TestUnitErrutil_Must2(t *testing.T) {
 		var got1 string
 		var got2 int
 		require.NotPanics(t, func() {
-			got1, got2 = errutil.Must2(s.v1, s.v2, s.err)
+			got1, got2 = must.Must2(s.v1, s.v2, s.err)
 		})
 		require.Equal(t, s.wantV1, got1)
 		require.Equal(t, s.wantV2, got2)
@@ -185,10 +185,19 @@ func TestUnitErrutil_Must2(t *testing.T) {
 
 	t.Run("Must2 panics when error is non-nil", func(t *testing.T) {
 		check(t, testScenario{
-			v1:        "hello",
-			v2:        100,
+			v1:        "ignored",
+			v2:        -1,
 			err:       errors.New("must2-fail"),
 			wantPanic: true,
 		})
+	})
+}
+
+func TestUnitMust_Val(t *testing.T) {
+	val := must.Val("my-val", nil)
+	require.Equal(t, "my-val", val)
+
+	require.Panics(t, func() {
+		_ = must.Val("val", errors.New("err"))
 	})
 }

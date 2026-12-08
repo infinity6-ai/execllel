@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/infinity6-ai/execllel/internal/errutil"
+	"github.com/infinity6-ai/execllel/internal/must"
 )
 
 // EnvProc is the environment variable used by execllel to trigger virtual proc execution.
@@ -666,7 +666,7 @@ func (p *Pool) Wait() error {
 // If any job encounters an unignored error, MustWait panics with that error.
 // On success, it returns results for all tracked jobs in order of submission.
 func (p *Pool) MustWait() []*CommandResult {
-	errutil.Check(p.Wait())
+	must.Must(p.Wait())
 	return p.Results()
 }
 

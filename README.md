@@ -253,7 +253,7 @@ build := hub.PipeV("build", func(ctx context.Context, r *execllel.Runner) {
 
 // Generate CLI command tree with Cobra
 rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{Use: "task"})
-errutil.Check(rootCmd.Execute())
+pipellelcmd.Execute(rootCmd)
 ```
 
 ---
