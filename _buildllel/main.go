@@ -3,8 +3,11 @@ package main
 import (
 	"context"
 	"fmt"
+	"time"
 
+	"github.com/infinity6-ai/execllel/_buildllel/internal/dist"
 	"github.com/infinity6-ai/execllel/execllel"
+	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/internal/errutil"
 	"github.com/infinity6-ai/execllel/pipellel"
 	"github.com/infinity6-ai/execllel/pipellel/pipellelcmd"
@@ -40,7 +43,7 @@ func main() {
 
 	// 4. Test subgroup: unit and manual test suites
 	testUnit := hub.PipeV("test-unit", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:test-unit", "NO_COLOR=1", "go", "test", "-run", "^TestUnit.*$", "./...").MustWait()
+		r.Cmd("id:test-unit", "NO_COLOR=1", "go", "test", "-run", "^TestUnit.*$", "./...", "./_buildllel/internal/...").MustWait()
 	}).WithGroup(testGroup).WithCmd("unit").WithDesc("Run unit test suite")
 
 	testManual := hub.PipeV("test-manual", func(ctx context.Context, r *execllel.Runner) {
@@ -52,7 +55,7 @@ func main() {
 
 	// 5. Run linter (go vet)
 	lint := hub.PipeV("lint", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:lint", "go", "vet", "./...").MustWait()
+		r.Cmd("id:lint", "go", "vet", "./...", "./_buildllel", "./_buildllel/internal/...").MustWait()
 	}).WithDesc("Run go vet static analysis")
 
 	// 6. Verify: runs unit tests and linter in parallel
@@ -98,10 +101,49 @@ func main() {
 		WithGroup(windowsGroup).WithCmd("all").WithDesc("Compile all Windows binaries")
 
 	// Parent compile command: runs all cross-compilation targets in parallel
-	hub.Pipes("compile", compileLinuxAmd64, compileLinuxArm64, compileDarwinAmd64, compileDarwinArm64, compileWindowsAmd64).
+	compile := hub.Pipes("compile", compileLinuxAmd64, compileLinuxArm64, compileDarwinAmd64, compileDarwinArm64, compileWindowsAmd64).
 		WithDesc("Cross-compile binaries for all platforms in parallel")
 
-	// 9. Release operations
+	// 9. Dist: package compiled binaries into target/dist/
+	distPipe := hub.Pipe("dist", func(ctx context.Context, r *execllel.Runner) error {
+		start := time.Now()
+		cap := r.Capture()
+		if cap != nil {
+			cap.Started("dist")
+		}
+
+		binaries, err := dist.Build("target/bin", "target/dist")
+
+		if cap != nil {
+			if err == nil {
+				if w, _, attachErr := cap.Attach("dist"); attachErr == nil {
+					for _, b := range binaries {
+						_, _ = fmt.Fprintf(w, "packaged %s.tar.gz (+ base64, sha256)\n", b)
+					}
+					cap.Done("dist")
+					time.Sleep(10 * time.Millisecond)
+				}
+			}
+			end := time.Now()
+			exitCode := 0
+			status := execpool.StatusCompleted
+			if err != nil {
+				exitCode = 1
+				status = execpool.StatusFailed
+			}
+			cap.Completed(&execpool.CommandResult{
+				Command:   &execpool.Command{ID: "dist"},
+				Status:    status,
+				ExitCode:  &exitCode,
+				StartTime: &start,
+				EndTime:   &end,
+			})
+		}
+		return err
+	}).DependsOn(compile).
+		WithDesc("Package all cross-compiled binaries into target/dist/ (.tar.gz, .base64.txt, .sha256.txt)")
+
+	// 10. Release operations
 	releaseGroup := pipellel.NewGroup("release", "Git release operations")
 
 	hub.PipeV("release-exists", func(ctx context.Context, r *execllel.Runner) {
@@ -112,8 +154,8 @@ func main() {
 		r.Cmd("bash", "_buildllel/internal/cmds.sh", "release").MustWait()
 	}).DependsOn(verify).WithGroup(releaseGroup).WithCmd("do").WithDesc("Tag and push Git release after verification")
 
-	// 10. All: complete build lifecycle (clean -> tidy -> verify -> build)
-	hub.Pipes("all", clean, tidy, build).WithDesc("Execute full build lifecycle (clean, tidy, verify, build)")
+	// 11. All: complete build lifecycle (clean -> tidy -> verify -> build -> compile -> dist)
+	hub.Pipes("all", clean, tidy, build, distPipe).WithDesc("Execute full build lifecycle (clean, tidy, verify, build, dist)")
 
 	cmd := pipellelcmd.New(hub, pipellelcmd.Options{
 		Use:   "buildllel",
