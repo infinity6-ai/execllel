@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/infinity6-ai/execllel/_buildllel/internal/dist"
+	"github.com/infinity6-ai/execllel/_buildllel/internal/versioninc"
 	"github.com/infinity6-ai/execllel/execllel"
 	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/internal/errutil"
@@ -36,6 +37,15 @@ func main() {
 	hub.PipeV("version", func(ctx context.Context, r *execllel.Runner) {
 		fmt.Println(version.Version())
 	}).WithDesc("Print current project version")
+
+	// Increment version in version/version.go
+	hub.PipeV("version-inc", func(ctx context.Context, r *execllel.Runner) {
+		nextVer, err := versioninc.IncrementFile("version/version.go")
+		if err != nil {
+			panic(fmt.Errorf("failed to increment version: %w", err))
+		}
+		fmt.Println(nextVer)
+	}).WithDesc("Increment the patch number in version/version.go")
 
 	// Groups for organizing CLI subcommands
 	testGroup := pipellel.NewGroup("test", "Testing pipelines")
@@ -192,7 +202,8 @@ func main() {
 				PrefixedOutput: true,
 			},
 		})
-	}).DependsOn(releaseCheck)
+	}).DependsOn(releaseCheck).WithGroup(releaseGroup).WithCmd("dist").
+		WithDesc("Build release distribution artifacts after pre-flight check")
 
 	// Create and push Git release tag
 	releaseTag := hub.PipeV("release-tag", func(ctx context.Context, r *execllel.Runner) {
