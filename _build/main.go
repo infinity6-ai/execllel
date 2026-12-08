@@ -11,7 +11,8 @@ import (
 	"github.com/infinity6-ai/execllel/pipellel"
 	"github.com/infinity6-ai/execllel/pipellel/pipellelcmd"
 	"github.com/infinity6-ai/execllel/procs"
-	"github.com/infinity6-ai/execllel/shs"
+	"github.com/infinity6-ai/execllel/shs/shsgit"
+	"github.com/infinity6-ai/execllel/shs/shsos"
 	"github.com/infinity6-ai/execllel/version"
 	"github.com/spf13/pflag"
 )
@@ -45,7 +46,7 @@ func main() {
 
 	// 1. Clean build artifacts and temporary files
 	clean := hub.PipeV("clean", func(ctx context.Context, r *execllel.Runner) {
-		shs.Rm.Cmd(r, "id:clean", "-rf", "bin", "target").MustWait()
+		shsos.Rm.Cmd(r, "id:clean", "-rf", "bin", "target").MustWait()
 	}).WithDesc("Remove build artifacts and temporary files")
 
 	// 2. Format Go source files
@@ -154,7 +155,7 @@ func main() {
 			args = append(args, "--not")
 		}
 		args = append(args, ver)
-		shs.TagExists.Cmd(r, args...).MustWait()
+		shsgit.TagExists.Cmd(r, args...).MustWait()
 	}).WithGroup(releaseGroup).WithCmd("exists").WithDesc("Check if Git release tag already exists").
 		WithFlags(func(flags *pflag.FlagSet) {
 			flags.BoolVarP(&notExists, "not", "n", false, "Fail if the release tag already exists (succeed if it does not)")
