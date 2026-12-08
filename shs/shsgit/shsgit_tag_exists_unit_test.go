@@ -34,6 +34,14 @@ func TestUnitShsgit_TagExists(t *testing.T) {
 		require.Error(t, job.Wait())
 	})
 
+	t.Run("Existing tag fails with short -n", func(t *testing.T) {
+		runner := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = runner.Close() }()
+
+		job := shsgit.TagExists.Cmd(runner, "-n", "v0.0.11")
+		require.Error(t, job.Wait())
+	})
+
 	t.Run("Non-existent tag succeeds with --not", func(t *testing.T) {
 		runner := execllel.New(t.Context(), execllel.Options{})
 		defer func() { _ = runner.Close() }()
@@ -42,11 +50,35 @@ func TestUnitShsgit_TagExists(t *testing.T) {
 		require.NoError(t, job.Wait())
 	})
 
+	t.Run("Non-existent tag succeeds with short -n", func(t *testing.T) {
+		runner := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = runner.Close() }()
+
+		job := shsgit.TagExists.Cmd(runner, "-n", "v999.999.999")
+		require.NoError(t, job.Wait())
+	})
+
 	t.Run("Non-existent tag fails on positive check", func(t *testing.T) {
 		runner := execllel.New(t.Context(), execllel.Options{})
 		defer func() { _ = runner.Close() }()
 
 		job := shsgit.TagExists.Cmd(runner, "v999.999.999")
+		require.Error(t, job.Wait())
+	})
+
+	t.Run("Missing tag returns error", func(t *testing.T) {
+		runner := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = runner.Close() }()
+
+		job := shsgit.TagExists.Cmd(runner)
+		require.Error(t, job.Wait())
+	})
+
+	t.Run("Unknown flag returns error", func(t *testing.T) {
+		runner := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = runner.Close() }()
+
+		job := shsgit.TagExists.Cmd(runner, "--unknown-flag", "v0.0.11")
 		require.Error(t, job.Wait())
 	})
 
