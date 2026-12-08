@@ -17,11 +17,8 @@ const EnvProc = execpool.EnvProc
 
 // Proc represents a registered virtual program.
 type Proc struct {
-	// Name is the unique identifier for the virtual program (e.g. "llels/os/mkdir.llel").
+	// Name is the unique identifier for the virtual program (e.g. "shs/os/mkdir.llel").
 	Name string
-
-	// Aliases are optional additional names that resolve to this virtual program.
-	Aliases []string
 
 	// Run is the execution function for this virtual program.
 	Run func() error
@@ -115,17 +112,6 @@ func (r *Registry) Register(p *Proc) *Proc {
 		panic(fmt.Sprintf("procs: %q is already registered", p.Name))
 	}
 	r.procs[p.Name] = p
-
-	for _, alias := range p.Aliases {
-		if alias != "" && alias != p.Name {
-			aliasProc := &Proc{
-				Name: alias,
-				Run:  p.Run,
-			}
-			r.procs[alias] = aliasProc
-		}
-	}
-
 	return p
 }
 

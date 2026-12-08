@@ -1,4 +1,4 @@
-package llelgit
+package shsgit
 
 import (
 	"fmt"
@@ -13,8 +13,7 @@ var (
 	// TagExists checks whether a Git release tag exists locally or on remote origin.
 	// Supports --not to invert the check (succeeds if tag does NOT exist).
 	TagExists = procs.Register(&procs.Proc{
-		Name:    "llels/git/tag-exists.llel",
-		Aliases: []string{"shs/shgit/tag-exists.llel", "shgit/tag-exists.llel", "tag-exists.llel"},
+		Name: "shs/git/tag-exists.llel",
 		Run: func() error {
 			args := os.Args[1:]
 			notExists := false
@@ -49,7 +48,7 @@ var (
 			}
 
 			if tag == "" {
-				return fmt.Errorf("llels/git/tag-exists: tag argument is required")
+				return fmt.Errorf("shs/git/tag-exists: tag argument is required")
 			}
 
 			found := false

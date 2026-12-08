@@ -1,4 +1,4 @@
-package llelos
+package shsos
 
 import (
 	"fmt"
@@ -14,8 +14,7 @@ import (
 var (
 	// Rm removes files or directories recursively (like rm -rf).
 	Rm = procs.Register(&procs.Proc{
-		Name:    "llels/os/rm.llel",
-		Aliases: []string{"shs/shos/rm.llel", "shos/rm.llel", "rm.llel"},
+		Name: "shs/os/rm.llel",
 		Run: func() error {
 			args := os.Args[1:]
 			recursive := false
@@ -50,7 +49,7 @@ var (
 				}
 
 				if err != nil && !force && !os.IsNotExist(err) {
-					return fmt.Errorf("llels/os/rm: failed to remove %s: %w", target, err)
+					return fmt.Errorf("shs/os/rm: failed to remove %s: %w", target, err)
 				}
 			}
 			return nil
@@ -59,8 +58,7 @@ var (
 
 	// Mkdir creates directories with parent hierarchy (like mkdir -p).
 	Mkdir = procs.Register(&procs.Proc{
-		Name:    "llels/os/mkdir.llel",
-		Aliases: []string{"shs/shos/mkdir.llel", "shos/mkdir.llel", "mkdir.llel"},
+		Name: "shs/os/mkdir.llel",
 		Run: func() error {
 			args := os.Args[1:]
 			parents := false
@@ -86,7 +84,7 @@ var (
 					err = os.Mkdir(target, 0755)
 				}
 				if err != nil {
-					return fmt.Errorf("llels/os/mkdir: failed to create directory %s: %w", target, err)
+					return fmt.Errorf("shs/os/mkdir: failed to create directory %s: %w", target, err)
 				}
 			}
 			return nil
@@ -95,8 +93,7 @@ var (
 
 	// Touch creates empty files or updates existing timestamps (like touch).
 	Touch = procs.Register(&procs.Proc{
-		Name:    "llels/os/touch.llel",
-		Aliases: []string{"shs/shos/touch.llel", "shos/touch.llel", "touch.llel"},
+		Name: "shs/os/touch.llel",
 		Run: func() error {
 			args := os.Args[1:]
 			now := time.Now()
@@ -107,7 +104,7 @@ var (
 
 				if _, err := os.Stat(target); err == nil {
 					if err := os.Chtimes(target, now, now); err != nil {
-						return fmt.Errorf("llels/os/touch: failed to update timestamp on %s: %w", target, err)
+						return fmt.Errorf("shs/os/touch: failed to update timestamp on %s: %w", target, err)
 					}
 				} else if os.IsNotExist(err) {
 					if dir := filepath.Dir(target); dir != "." && dir != "" {
@@ -115,11 +112,11 @@ var (
 					}
 					f, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY, 0644)
 					if err != nil {
-						return fmt.Errorf("llels/os/touch: failed to create %s: %w", target, err)
+						return fmt.Errorf("shs/os/touch: failed to create %s: %w", target, err)
 					}
 					_ = f.Close()
 				} else {
-					return fmt.Errorf("llels/os/touch: failed to stat %s: %w", target, err)
+					return fmt.Errorf("shs/os/touch: failed to stat %s: %w", target, err)
 				}
 			}
 			return nil
@@ -128,16 +125,14 @@ var (
 
 	// Cp copies files or directories recursively (like cp -r).
 	Cp = procs.Register(&procs.Proc{
-		Name:    "llels/os/cp.llel",
-		Aliases: []string{"shs/shos/cp.llel", "shos/cp.llel", "cp.llel"},
-		Run:     runCp,
+		Name: "shs/os/cp.llel",
+		Run:  runCp,
 	})
 
 	// Mv moves or renames files or directories (like mv).
 	Mv = procs.Register(&procs.Proc{
-		Name:    "llels/os/mv.llel",
-		Aliases: []string{"shs/shos/mv.llel", "shos/mv.llel", "mv.llel"},
-		Run:     runMv,
+		Name: "shs/os/mv.llel",
+		Run:  runMv,
 	})
 )
 

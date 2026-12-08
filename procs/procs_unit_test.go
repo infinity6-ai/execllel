@@ -610,28 +610,23 @@ func TestUnitProc_VoidWithMustCatch(t *testing.T) {
 }
 
 func TestUnitProcs_Register(t *testing.T) {
-	t.Run("Register Proc with Run and Aliases", func(t *testing.T) {
+	t.Run("Register Proc with Run", func(t *testing.T) {
 		reg := procs.NewRegistry()
 		p := reg.Register(&procs.Proc{
-			Name:    "llels/test/echo.llel",
-			Aliases: []string{"echo.llel"},
+			Name: "shs/test/echo.llel",
 			Run: func() error {
 				fmt.Println(strings.Join(os.Args[1:], " "))
 				return nil
 			},
 		})
 
-		require.Equal(t, "llels/test/echo.llel", p.Name)
-		require.Equal(t, "llels/test/echo.llel", p.String())
+		require.Equal(t, "shs/test/echo.llel", p.Name)
+		require.Equal(t, "shs/test/echo.llel", p.String())
 
-		// Look up canonical name and alias
-		p1, ok1 := reg.Get("llels/test/echo.llel")
+		// Look up registered name
+		p1, ok1 := reg.Get("shs/test/echo.llel")
 		require.True(t, ok1)
 		require.Equal(t, p, p1)
-
-		p2, ok2 := reg.Get("echo.llel")
-		require.True(t, ok2)
-		require.Equal(t, "echo.llel", p2.Name)
 
 		// Test direct in-process Exec
 		require.NoError(t, p.Exec())
@@ -639,7 +634,7 @@ func TestUnitProcs_Register(t *testing.T) {
 		// Test Command builder
 		cmd := p.Command("id:my-id", "arg1")
 		require.Equal(t, "my-id", cmd.ID)
-		require.Equal(t, "llels/test/echo.llel", cmd.Cmd[0])
+		require.Equal(t, "shs/test/echo.llel", cmd.Cmd[0])
 		require.Equal(t, "arg1", cmd.Cmd[1])
 	})
 }
