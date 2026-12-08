@@ -218,5 +218,17 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 		grpCmd.AddCommand(pipeCmd)
 	}
 
+	// 3. Mount built-in 'llel' engine introspection tools
+	var hasLlel bool
+	for _, c := range rootCmd.Commands() {
+		if c.Name() == "llel" {
+			hasLlel = true
+			break
+		}
+	}
+	if !hasLlel {
+		rootCmd.AddCommand(newLlelCommand(hub))
+	}
+
 	return rootCmd
 }

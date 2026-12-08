@@ -1,6 +1,7 @@
 package pipellelcmd_test
 
 import (
+	"bytes"
 	"context"
 	"testing"
 
@@ -148,5 +149,92 @@ func TestUnitPipellelcmd_Subgroups(t *testing.T) {
 		rootCmd.SetArgs([]string{"deploy-flag", "-c"})
 		require.NoError(t, rootCmd.Execute())
 		require.True(t, flagVal)
+	})
+}
+
+func TestUnitPipellelcmd_LlelGraph(t *testing.T) {
+	setupHub := func() *pipellel.Hub {
+		hub := pipellel.NewHub()
+		clean := hub.PipeV("clean", func(ctx context.Context, r *execllel.Runner) {}).WithDesc("Clean")
+		test := hub.PipeV("test", func(ctx context.Context, r *execllel.Runner) {}).DependsOn(clean).WithDesc("Test")
+		lint := hub.PipeV("lint", func(ctx context.Context, r *execllel.Runner) {}).DependsOn(clean).WithDesc("Lint")
+		verify := hub.Pipes("verify", test, lint).WithDesc("Verify")
+		build := hub.PipeV("build", func(ctx context.Context, r *execllel.Runner) {}).DependsOn(verify).WithDesc("Build")
+		hub.Pipes("all", build).WithDesc("All")
+		return hub
+	}
+
+	t.Run("Renders tree graph for all roots by default", func(t *testing.T) {
+		hub := setupHub()
+		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{Use: "app"})
+
+		var out bytes.Buffer
+		rootCmd.SetOut(&out)
+		rootCmd.SetArgs([]string{"llel", "graph"})
+
+		require.NoError(t, rootCmd.Execute())
+		str := out.String()
+		require.Contains(t, str, "all")
+		require.Contains(t, str, "build")
+		require.Contains(t, str, "verify")
+		require.Contains(t, str, "test")
+		require.Contains(t, str, "clean")
+	})
+
+	t.Run("Renders tree graph for specific target", func(t *testing.T) {
+		hub := setupHub()
+		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{Use: "app"})
+
+		var out bytes.Buffer
+		rootCmd.SetOut(&out)
+		rootCmd.SetArgs([]string{"llel", "graph", "test"})
+
+		require.NoError(t, rootCmd.Execute())
+		str := out.String()
+		require.Contains(t, str, "test")
+		require.Contains(t, str, "└── clean")
+		require.NotContains(t, str, "build")
+	})
+
+	t.Run("Renders mermaid format", func(t *testing.T) {
+		hub := setupHub()
+		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{Use: "app"})
+
+		var out bytes.Buffer
+		rootCmd.SetOut(&out)
+		rootCmd.SetArgs([]string{"llel", "graph", "--format", "mermaid"})
+
+		require.NoError(t, rootCmd.Execute())
+		str := out.String()
+		require.Contains(t, str, "graph TD")
+		require.Contains(t, str, "all --> build")
+		require.Contains(t, str, "test --> clean")
+	})
+
+	t.Run("Renders dot format", func(t *testing.T) {
+		hub := setupHub()
+		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{Use: "app"})
+
+		var out bytes.Buffer
+		rootCmd.SetOut(&out)
+		rootCmd.SetArgs([]string{"llel", "graph", "-f", "dot"})
+
+		require.NoError(t, rootCmd.Execute())
+		str := out.String()
+		require.Contains(t, str, "digraph {")
+		require.Contains(t, str, `"all" -> "build";`)
+	})
+
+	t.Run("Returns error for nonexistent target", func(t *testing.T) {
+		hub := setupHub()
+		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{Use: "app"})
+
+		var out bytes.Buffer
+		rootCmd.SetOut(&out)
+		rootCmd.SetArgs([]string{"llel", "graph", "nonexistent"})
+
+		err := rootCmd.Execute()
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "target pipeline \"nonexistent\" not found")
 	})
 }
