@@ -8,11 +8,11 @@ Completely remove `_build/internal/cmds.sh` and make the entire build system 100
 ## Migration Tasks
 
 ### 1. Migrate `release-exists` to Pure Go
-- [ ] Implement `releaseExists(r *execllel.Runner, ver string, notExists bool) error` in `_build/main.go` (or `shs/shgit`).
-- [ ] Check local tag existence using `git rev-parse -q --verify refs/tags/<ver>`.
-- [ ] Check remote tag existence using `git ls-remote --tags origin refs/tags/<ver>`.
-- [ ] Invert exit criteria cleanly when `--not` flag is passed.
-- [ ] Replace `bash _build/internal/cmds.sh release_exists` in `release-exists` pipe.
+- [x] Implement `TagExists` virtual proc in `shs/shgit`.
+- [x] Check local tag existence using `git rev-parse -q --verify refs/tags/<ver>`.
+- [x] Check remote tag existence using `git ls-remote --tags origin refs/tags/<ver>`.
+- [x] Invert exit criteria cleanly when `--not` flag is passed.
+- [x] Replace `bash _build/internal/cmds.sh release_exists` in `release-exists` pipe.
 
 ### 2. Migrate `release-check` to Pure Go
 - [ ] Implement pre-flight checks directly in Go:

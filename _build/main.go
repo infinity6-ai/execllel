@@ -11,6 +11,7 @@ import (
 	"github.com/infinity6-ai/execllel/pipellel"
 	"github.com/infinity6-ai/execllel/pipellel/pipellelcmd"
 	"github.com/infinity6-ai/execllel/procs"
+	"github.com/infinity6-ai/execllel/shs/shgit"
 	"github.com/infinity6-ai/execllel/shs/shos"
 	"github.com/infinity6-ai/execllel/version"
 	"github.com/spf13/pflag"
@@ -148,11 +149,13 @@ func main() {
 	var notExists bool
 
 	hub.PipeV("release-exists", func(ctx context.Context, r *execllel.Runner) {
-		cmdArgs := []string{"id:release-exists", "bash", "_build/internal/cmds.sh", "release_exists"}
+		ver := version.Version()
+		args := []string{"id:release-exists"}
 		if notExists {
-			cmdArgs = append(cmdArgs, "--not")
+			args = append(args, "--not")
 		}
-		r.Cmd(cmdArgs[0], cmdArgs[1:]...).MustWait()
+		args = append(args, ver)
+		shgit.TagExists.Cmd(r, args...).MustWait()
 	}).WithGroup(releaseGroup).WithCmd("exists").WithDesc("Check if Git release tag already exists").
 		WithFlags(func(flags *pflag.FlagSet) {
 			flags.BoolVarP(&notExists, "not", "n", false, "Fail if the release tag already exists (succeed if it does not)")
