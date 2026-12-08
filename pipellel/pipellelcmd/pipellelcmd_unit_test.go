@@ -14,7 +14,7 @@ func TestUnitPipellelcmd_Subgroups(t *testing.T) {
 	t.Run("Pipes with WithGroup are mounted under Cobra subgroup commands", func(t *testing.T) {
 		hub := pipellel.NewHub()
 
-		var ranUnit, ranManual bool
+		var ranUnit, ranIntegration bool
 
 		testGrp := pipellel.NewGroup("test", "Testing pipelines")
 
@@ -22,9 +22,9 @@ func TestUnitPipellelcmd_Subgroups(t *testing.T) {
 			ranUnit = true
 		}).WithGroup(testGrp).WithDesc("Run unit tests")
 
-		hub.PipeV("manual", func(ctx context.Context, r *execllel.Runner) {
-			ranManual = true
-		}).WithGroup(testGrp).WithDesc("Run manual tests")
+		hub.PipeV("integration", func(ctx context.Context, r *execllel.Runner) {
+			ranIntegration = true
+		}).WithGroup(testGrp).WithDesc("Run integration tests")
 
 		hub.PipeV("clean", func(ctx context.Context, r *execllel.Runner) {}).WithDesc("Cleanup")
 
@@ -43,20 +43,20 @@ func TestUnitPipellelcmd_Subgroups(t *testing.T) {
 		require.Equal(t, "test", testGrpCmd.Name())
 		require.Equal(t, "Testing pipelines", testGrpCmd.Short)
 
-		// Test subgroup should contain "unit" and "manual" subcommands
+		// Test subgroup should contain "unit" and "integration" subcommands
 		unitCmd, _, err := testGrpCmd.Find([]string{"unit"})
 		require.NoError(t, err)
 		require.Equal(t, "unit", unitCmd.Name())
 
-		manualCmd, _, err := testGrpCmd.Find([]string{"manual"})
+		integrationCmd, _, err := testGrpCmd.Find([]string{"integration"})
 		require.NoError(t, err)
-		require.Equal(t, "manual", manualCmd.Name())
+		require.Equal(t, "integration", integrationCmd.Name())
 
 		// Execute subgroup subcommand directly via rootCmd
 		rootCmd.SetArgs([]string{"test", "unit"})
 		require.NoError(t, rootCmd.Execute())
 		require.True(t, ranUnit)
-		require.False(t, ranManual)
+		require.False(t, ranIntegration)
 	})
 
 	t.Run("Pipes with WithCmd override CLI command name while executing target by ID", func(t *testing.T) {

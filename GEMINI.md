@@ -11,9 +11,8 @@ We use `github.com/stretchr/testify` for our testing assertions. When writing te
 All test functions should follow the pattern `Test[Type][Scenario]`. The `[Type]` segment categorizes the test based on its dependencies and execution environment:
 
 -   **Unit**: Pure unit tests with no external dependencies.
--   **Manual**: Tests that are intended to be run manually only, often for complex scenarios or integration with systems not suitable for automated CI.
 
-We do not mix different test types within the same test file. Test file names should reflect the type of tests they contain, using the pattern `[testfilename]_[type]_test.go`.
+Test file names should reflect the type of tests they contain, using the pattern `[testfilename]_[type]_test.go` (e.g. `[filename]_unit_test.go`).
 
 ### Explicit Scenario Sub-Tests
 
@@ -114,13 +113,3 @@ To run unit tests:
 # or:
 go test -run '^TestUnit.*$' ./...
 ```
-
-To run manual tests:
-
-```bash
-./build.sh test-manual
-# or:
-go test -run '^TestManual.*$' ./...
-```
-
-Manual tests (`TestManual*`) must never run during standard builds or `./build.sh test`; they are strictly executed via `./build.sh test-manual`.

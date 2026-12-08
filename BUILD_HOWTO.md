@@ -310,4 +310,4 @@ When an LLM is asked to implement or update a project's `_build` system, it must
    r.Cmd("id:test", "go", "test", "-run", "^TestUnit.*$", "./...", "./_build/internal/...").MustWait()
    ```
 6. **Use `defer execllel.CatchAndExit()`:** Always defer `execllel.CatchAndExit()` in `main()` so task panics produce clean error messages and status codes without dumping stack traces.
-7. **Use `MustWait()` / `MustWaitAll()`:** Prefer `MustWait()` over manually checking errors in pipe functions to maintain clean, declarative pipeline definitions.
+7. **Use `MustWait()` / `MustWaitAll()`:** Prefer `MustWait()` over explicitly checking errors in pipe functions to maintain clean, declarative pipeline definitions.

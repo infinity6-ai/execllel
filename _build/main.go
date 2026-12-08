@@ -73,18 +73,13 @@ func main() {
 	// Groups for organizing CLI subcommands
 	compileGroup := pipellel.NewGroup("compile", "Cross-compilation pipelines")
 
-	// 4. Test suites: unit tests and manual tests
+	// 4. Test suite (unit tests)
 	test := hub.PipeV("test", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("id:test", "NO_COLOR=1", "go", "test", "-run", "^TestUnit.*$", "./...", "./_build/internal/...").MustWait()
 	}).WithDesc("Run unit test suite")
 
 	// Alias test-unit to test
 	hub.Pipes("test-unit", test).WithDesc("Run unit test suite (alias for test)")
-
-	// Manual test suite: runs only when explicitly invoked
-	hub.PipeV("test-manual", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:test-manual", "NO_COLOR=1", "go", "test", "-run", "^TestManual.*$", "./...").MustWait()
-	}).WithDesc("Run manual test suite")
 
 	// 5. Run linter (go vet)
 	lint := hub.PipeV("lint", func(ctx context.Context, r *execllel.Runner) {
