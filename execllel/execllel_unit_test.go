@@ -261,6 +261,19 @@ func TestUnitExecllel_RunnerMustWait(t *testing.T) {
 	t.Run("MustWait panics when any command fails", func(t *testing.T) {
 		check(t, testScenario{failCommand: true, wantPanic: true, panicSubstr: "exited with code 9"})
 	})
+
+	t.Run("Runner allows multiple sequential batches of commands with Wait", func(t *testing.T) {
+		runner := execllel.Prefixed(t.Context(), execllel.Options{})
+		defer func() { _ = runner.Close() }()
+
+		// First batch
+		runner.Run(getSampleBin(t), "echo", "batch1")
+		require.NoError(t, runner.Wait())
+
+		// Second batch must not fail due to closed capture
+		runner.Run(getSampleBin(t), "echo", "batch2")
+		require.NoError(t, runner.Wait())
+	})
 }
 
 func TestUnitExecllel_RunnerLifecycle(t *testing.T) {

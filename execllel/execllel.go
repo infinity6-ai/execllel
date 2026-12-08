@@ -190,13 +190,9 @@ func (r *Runner) Push(cmd execpool.Command) *execpool.Job {
 	return r.pool.Push(cmd)
 }
 
-// Wait blocks until all jobs finish or are cancelled. If PrefixedOutput is enabled, it flushes remaining output.
+// Wait blocks until all jobs finish or are cancelled.
 func (r *Runner) Wait() error {
-	err := r.pool.Wait()
-	if r.capture != nil {
-		_ = r.capture.Close()
-	}
-	return err
+	return r.pool.Wait()
 }
 
 // MustWait blocks until all jobs finish and panics if any job failed.
