@@ -3,9 +3,9 @@ package shsgit
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 
+	"github.com/infinity6-ai/execllel/internal/executil"
 	"github.com/infinity6-ai/execllel/procs"
 	"github.com/spf13/pflag"
 )
@@ -36,8 +36,8 @@ var (
 
 			// 1. Check local tag (instant: 1ms)
 			if !*remoteOnly {
-				cmd := exec.Command("git", "rev-parse", "-q", "--verify", "refs/tags/"+tag)
-				if err := cmd.Run(); err == nil {
+				res := executil.Cmd("git", "rev-parse", "-q", "--verify", "refs/tags/"+tag).Run()
+				if res.IsSuccess() {
 					found = true
 					locations = append(locations, "locally")
 				}
@@ -45,12 +45,12 @@ var (
 
 			// 2. Query remote origin live without downloading objects (~50ms)
 			if !found && !*localOnly {
-				cmd := exec.Command("git", "ls-remote", "--tags", *remote, "refs/tags/"+tag)
+				cmd := executil.Cmd("git", "ls-remote", "--tags", *remote, "refs/tags/"+tag).CaptureStdoutOnly()
 				if os.Getenv("GIT_SSH_COMMAND") == "" {
-					cmd.Env = append(os.Environ(), "GIT_SSH_COMMAND=ssh")
+					cmd.Env("GIT_SSH_COMMAND", "ssh")
 				}
-				out, err := cmd.Output()
-				if err == nil && len(strings.TrimSpace(string(out))) > 0 {
+				res := cmd.Run()
+				if res.IsSuccess() && len(res.StdoutString()) > 0 {
 					found = true
 					locations = append(locations, "on "+*remote)
 				}
