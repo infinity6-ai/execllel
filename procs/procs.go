@@ -17,6 +17,11 @@ const EnvProc = execpool.EnvProc
 // and physical OS file descriptors for standard I/O (os.Args, os.Stdout, os.Stderr).
 type MainFunc func() error
 
+// MainFuncV defines the entry point function for a void virtual program.
+// Any panic (such as from Must or Check methods) is automatically recovered
+// and treated as an execution error (exiting with code 1 instead of crashing with stack trace).
+type MainFuncV func()
+
 // Proc represents a registered virtual program.
 type Proc struct {
 	name string
@@ -93,6 +98,28 @@ func (r *Registry) New(name string, main MainFunc) *Proc {
 	return r.Register(&Proc{name: name, main: main})
 }
 
+// NewV creates and registers a void virtual program in one step.
+// Panics raised during execution (such as from Must or Check methods) are recovered
+// and treated as execution errors, writing the error to os.Stderr and exiting with code 1.
+func (r *Registry) NewV(name string, main MainFuncV) *Proc {
+	if main == nil {
+		panic("procs: Proc main func cannot be nil")
+	}
+	return r.New(name, func() (err error) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				if e, ok := rec.(error); ok {
+					err = e
+				} else {
+					err = fmt.Errorf("%v", rec)
+				}
+			}
+		}()
+		main()
+		return nil
+	})
+}
+
 // Get looks up a Proc by name.
 func (r *Registry) Get(name string) (*Proc, bool) {
 	r.mu.RLock()
@@ -149,6 +176,13 @@ func Register(p *Proc) *Proc {
 // New creates and registers a new virtual program in the default registry.
 func New(name string, main MainFunc) *Proc {
 	return defaultRegistry.New(name, main)
+}
+
+// NewV creates and registers a new void virtual program in the default registry.
+// Panics raised during execution (such as from Must or Check methods) are recovered
+// and treated as execution errors, writing the error to os.Stderr and exiting with code 1.
+func NewV(name string, main MainFuncV) *Proc {
+	return defaultRegistry.NewV(name, main)
 }
 
 // Get looks up a virtual program by name in the default registry.

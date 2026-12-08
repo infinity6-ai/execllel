@@ -3,26 +3,53 @@ package main
 import (
 	"context"
 	"fmt"
-	"time"
+	"os"
 
 	"github.com/infinity6-ai/execllel/_build/internal/dist"
 	"github.com/infinity6-ai/execllel/_build/internal/versioninc"
 	"github.com/infinity6-ai/execllel/execllel"
-	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/internal/errutil"
 	"github.com/infinity6-ai/execllel/pipellel"
 	"github.com/infinity6-ai/execllel/pipellel/pipellelcmd"
+	"github.com/infinity6-ai/execllel/procs"
 	"github.com/infinity6-ai/execllel/version"
 )
 
+// Virtual procs for Go-native tasks
+var (
+	cleanProc = procs.NewV("clean.llel", func() {
+		errutil.Check(os.RemoveAll("bin"))
+		errutil.Check(os.RemoveAll("target"))
+	})
+
+	versionIncProc = procs.NewV("version-inc.llel", func() {
+		nextVer := errutil.Must(versioninc.IncrementFile("version/version.go"))
+		fmt.Println(nextVer)
+	})
+
+	distProc = procs.New("dist.llel", func() error {
+		binaries, err := dist.Build("target/bin", "target/dist")
+		if err != nil {
+			return err
+		}
+		for _, b := range binaries {
+			fmt.Printf("packaged %s.tar.gz (+ base64, sha256)\n", b)
+		}
+		return nil
+	})
+)
+
 func main() {
+	if procs.Init() {
+		return
+	}
 	defer execllel.CatchAndExit()
 
 	hub := pipellel.NewHub()
 
 	// 1. Clean build artifacts and temporary files
 	clean := hub.PipeV("clean", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:clean", "sh", "-c", "rm -rf bin/ target/").MustWait()
+		r.Cmd("id:clean", cleanProc.Name()).MustWait()
 	}).WithDesc("Remove build artifacts and temporary files")
 
 	// 2. Tidy dependencies
@@ -40,11 +67,7 @@ func main() {
 
 	// Increment version in version/version.go
 	hub.PipeV("version-inc", func(ctx context.Context, r *execllel.Runner) {
-		nextVer, err := versioninc.IncrementFile("version/version.go")
-		if err != nil {
-			panic(fmt.Errorf("failed to increment version: %w", err))
-		}
-		fmt.Println(nextVer)
+		r.Cmd("id:version-inc", versionIncProc.Name()).MustWait()
 	}).WithDesc("Increment the patch number in version/version.go")
 
 	// Groups for organizing CLI subcommands
@@ -115,41 +138,8 @@ func main() {
 		WithDesc("Cross-compile binaries for all platforms in parallel")
 
 	// 9. Dist: package compiled binaries into target/dist/
-	distPipe := hub.Pipe("dist", func(ctx context.Context, r *execllel.Runner) error {
-		start := time.Now()
-		cap := r.Capture()
-		if cap != nil {
-			cap.Started("dist")
-		}
-
-		binaries, err := dist.Build("target/bin", "target/dist")
-
-		if cap != nil {
-			if err == nil {
-				if w, _, attachErr := cap.Attach("dist"); attachErr == nil {
-					for _, b := range binaries {
-						_, _ = fmt.Fprintf(w, "packaged %s.tar.gz (+ base64, sha256)\n", b)
-					}
-					cap.Done("dist")
-					time.Sleep(10 * time.Millisecond)
-				}
-			}
-			end := time.Now()
-			exitCode := 0
-			status := execpool.StatusCompleted
-			if err != nil {
-				exitCode = 1
-				status = execpool.StatusFailed
-			}
-			cap.Completed(&execpool.CommandResult{
-				Command:   &execpool.Command{ID: "dist"},
-				Status:    status,
-				ExitCode:  &exitCode,
-				StartTime: &start,
-				EndTime:   &end,
-			})
-		}
-		return err
+	distPipe := hub.PipeV("dist", func(ctx context.Context, r *execllel.Runner) {
+		r.Cmd("id:dist", distProc.Name()).MustWait()
 	}).DependsOn(compile).
 		WithDesc("Package all cross-compiled binaries into target/dist/ (.tar.gz, .base64.txt, .sha256.txt)")
 

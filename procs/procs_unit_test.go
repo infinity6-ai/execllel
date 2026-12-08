@@ -80,6 +80,14 @@ func init() {
 		time.Sleep(duration)
 		return nil
 	})
+
+	procs.NewV("test-void-ok.llel", func() {
+		fmt.Println("void ok output")
+	})
+
+	procs.NewV("test-void-fail.llel", func() {
+		panic(fmt.Errorf("void panic error"))
+	})
 }
 
 func TestUnitRegistry_Management(t *testing.T) {
@@ -515,5 +523,87 @@ func TestUnitInit_Direct(t *testing.T) {
 			expectExit: true,
 			wantExit:   2,
 		})
+	})
+}
+
+func TestUnitProc_NewV(t *testing.T) {
+	type testScenario struct {
+		name      string
+		fn        procs.MainFuncV
+		wantErr   bool
+		errSubstr string
+	}
+
+	checkInProcess := func(t *testing.T, s testScenario) {
+		t.Helper()
+		reg := procs.NewRegistry()
+		p := reg.NewV("test-v.llel", s.fn)
+
+		err := p.Run()
+		if s.wantErr {
+			require.Error(t, err)
+			if s.errSubstr != "" {
+				require.Contains(t, err.Error(), s.errSubstr)
+			}
+		} else {
+			require.NoError(t, err)
+		}
+	}
+
+	t.Run("Successful execution returns nil", func(t *testing.T) {
+		checkInProcess(t, testScenario{
+			fn: func() {},
+		})
+	})
+
+	t.Run("Panic with error returns recovered error", func(t *testing.T) {
+		checkInProcess(t, testScenario{
+			fn: func() {
+				panic(fmt.Errorf("underlying error"))
+			},
+			wantErr:   true,
+			errSubstr: "underlying error",
+		})
+	})
+
+	t.Run("Panic with string returns error with string", func(t *testing.T) {
+		checkInProcess(t, testScenario{
+			fn: func() {
+				panic("string panic")
+			},
+			wantErr:   true,
+			errSubstr: "string panic",
+		})
+	})
+
+	t.Run("Panics on nil MainFuncV during NewV", func(t *testing.T) {
+		reg := procs.NewRegistry()
+		require.PanicsWithValue(t, "procs: Proc main func cannot be nil", func() {
+			reg.NewV("nil-v.llel", nil)
+		})
+	})
+
+	t.Run("Subprocess execution of void proc succeeding", func(t *testing.T) {
+		var stdout bytes.Buffer
+		pool := execpool.New(context.Background(), execpool.Options{})
+		job := pool.Push(execpool.Cmd("test-void-ok.llel").WithStdout(&stdout))
+		require.NoError(t, pool.Wait())
+
+		res, err := job.Result()
+		require.NoError(t, err)
+		require.Equal(t, 0, *res.ExitCode)
+		require.Contains(t, stdout.String(), "void ok output")
+	})
+
+	t.Run("Subprocess execution of void proc panicking with error exits 1", func(t *testing.T) {
+		var stderr bytes.Buffer
+		pool := execpool.New(context.Background(), execpool.Options{})
+		job := pool.Push(execpool.Cmd("test-void-fail.llel").WithStderr(&stderr))
+		err := pool.Wait()
+
+		require.Error(t, err)
+		res, _ := job.Result()
+		require.Equal(t, 1, *res.ExitCode)
+		require.Contains(t, stderr.String(), "void panic error")
 	})
 }
