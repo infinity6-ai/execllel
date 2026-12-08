@@ -15,7 +15,8 @@ var (
 	TagExists = procs.Register(&procs.Proc{
 		Name:    "llels/git/tag-exists.llel",
 		Aliases: []string{"shs/shgit/tag-exists.llel", "shgit/tag-exists.llel", "tag-exists.llel"},
-		Run: func(args ...string) error {
+		Run: func() error {
+			args := os.Args[1:]
 			notExists := false
 			localOnly := false
 			remoteOnly := false

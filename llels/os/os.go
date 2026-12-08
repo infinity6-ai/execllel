@@ -16,7 +16,8 @@ var (
 	Rm = procs.Register(&procs.Proc{
 		Name:    "llels/os/rm.llel",
 		Aliases: []string{"shs/shos/rm.llel", "shos/rm.llel", "rm.llel"},
-		Run: func(args ...string) error {
+		Run: func() error {
+			args := os.Args[1:]
 			recursive := false
 			force := false
 			var targets []string
@@ -60,7 +61,8 @@ var (
 	Mkdir = procs.Register(&procs.Proc{
 		Name:    "llels/os/mkdir.llel",
 		Aliases: []string{"shs/shos/mkdir.llel", "shos/mkdir.llel", "mkdir.llel"},
-		Run: func(args ...string) error {
+		Run: func() error {
+			args := os.Args[1:]
 			parents := false
 			var targets []string
 
@@ -95,7 +97,8 @@ var (
 	Touch = procs.Register(&procs.Proc{
 		Name:    "llels/os/touch.llel",
 		Aliases: []string{"shs/shos/touch.llel", "shos/touch.llel", "touch.llel"},
-		Run: func(args ...string) error {
+		Run: func() error {
+			args := os.Args[1:]
 			now := time.Now()
 			for _, target := range args {
 				if strings.HasPrefix(target, "-") {
@@ -138,7 +141,8 @@ var (
 	})
 )
 
-func runCp(args ...string) error {
+func runCp() error {
+	args := os.Args[1:]
 	recursive := false
 	var paths []string
 
@@ -254,7 +258,8 @@ func copyDir(src, dst string) error {
 	return nil
 }
 
-func runMv(args ...string) error {
+func runMv() error {
+	args := os.Args[1:]
 	var paths []string
 
 	for _, arg := range args {

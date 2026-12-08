@@ -18,10 +18,10 @@ import (
 
 // Virtual procs for Go-native tasks
 var (
-	versionIncProc = procs.NewV("version-inc.llel", func() {
+	versionIncProc = procs.New("version-inc.llel", must.Catch(func() {
 		nextVer := must.Must1(versioninc.IncrementFile("version/version.go"))
 		fmt.Println(nextVer)
-	})
+	}))
 
 	distProc = procs.New("dist.llel", func() error {
 		binaries, err := dist.Build("target/bin", "target/dist")

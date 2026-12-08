@@ -201,3 +201,39 @@ func TestUnitMust_Val(t *testing.T) {
 		_ = must.Val("val", errors.New("err"))
 	})
 }
+
+func TestUnitMust_Void(t *testing.T) {
+	t.Run("Void panics when inner function returns error", func(t *testing.T) {
+		errFn := func() error {
+			return errors.New("boom")
+		}
+		voidFn := must.Void(errFn)
+		require.Panics(t, voidFn)
+	})
+
+	t.Run("Void succeeds when inner function returns nil", func(t *testing.T) {
+		nilFn := func() error {
+			return nil
+		}
+		voidFn := must.Void(nilFn)
+		require.NotPanics(t, voidFn)
+	})
+}
+
+func TestUnitMust_Catch(t *testing.T) {
+	t.Run("Catch recovers panic as error", func(t *testing.T) {
+		panicFn := func() {
+			panic(errors.New("caught-error"))
+		}
+		errFn := must.Catch(panicFn)
+		err := errFn()
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "caught-error")
+	})
+
+	t.Run("Catch returns nil when no panic occurs", func(t *testing.T) {
+		okFn := func() {}
+		errFn := must.Catch(okFn)
+		require.NoError(t, errFn())
+	})
+}

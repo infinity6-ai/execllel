@@ -14,6 +14,7 @@ import (
 
 	"github.com/infinity6-ai/execllel/execllel"
 	"github.com/infinity6-ai/execllel/execpool"
+	"github.com/infinity6-ai/execllel/must"
 	"github.com/infinity6-ai/execllel/procs"
 	"github.com/stretchr/testify/require"
 )
@@ -81,13 +82,13 @@ func init() {
 		return nil
 	})
 
-	procs.NewV("test-void-ok.llel", func() {
+	procs.New("test-void-ok.llel", must.Catch(func() {
 		fmt.Println("void ok output")
-	})
+	}))
 
-	procs.NewV("test-void-fail.llel", func() {
+	procs.New("test-void-fail.llel", must.Catch(func() {
 		panic(fmt.Errorf("void panic error"))
-	})
+	}))
 }
 
 func TestUnitRegistry_Management(t *testing.T) {
@@ -198,7 +199,7 @@ func TestUnitProc_Methods(t *testing.T) {
 	type testScenario struct {
 		name    string
 		pName   string
-		pFunc   procs.MainFunc
+		pFunc   func() error
 		args    []string
 		wantErr bool
 	}
@@ -209,7 +210,7 @@ func TestUnitProc_Methods(t *testing.T) {
 		p := reg.New(s.pName, s.pFunc)
 
 		require.Equal(t, s.pName, p.Name)
-		require.NotNil(t, p.Main)
+		require.NotNil(t, p.Run)
 
 		// Test Command()
 		cmd := p.Command(s.args...)
@@ -440,7 +441,7 @@ func TestUnitInit_Direct(t *testing.T) {
 		name       string
 		envVal     string
 		procName   string
-		procFunc   procs.MainFunc
+		procFunc   func() error
 		wantInit   bool
 		wantExit   int
 		expectExit bool
@@ -526,10 +527,10 @@ func TestUnitInit_Direct(t *testing.T) {
 	})
 }
 
-func TestUnitProc_NewV(t *testing.T) {
+func TestUnitProc_VoidWithMustCatch(t *testing.T) {
 	type testScenario struct {
 		name      string
-		fn        procs.MainFuncV
+		fn        func()
 		wantErr   bool
 		errSubstr string
 	}
@@ -537,9 +538,9 @@ func TestUnitProc_NewV(t *testing.T) {
 	checkInProcess := func(t *testing.T, s testScenario) {
 		t.Helper()
 		reg := procs.NewRegistry()
-		p := reg.NewV("test-v.llel", s.fn)
+		p := reg.New("test-v.llel", must.Catch(s.fn))
 
-		err := p.Run()
+		err := p.Exec()
 		if s.wantErr {
 			require.Error(t, err)
 			if s.errSubstr != "" {
@@ -576,10 +577,10 @@ func TestUnitProc_NewV(t *testing.T) {
 		})
 	})
 
-	t.Run("Panics on nil MainFuncV during NewV", func(t *testing.T) {
+	t.Run("Panics on nil run func during New", func(t *testing.T) {
 		reg := procs.NewRegistry()
 		require.PanicsWithValue(t, "procs: Proc main func cannot be nil", func() {
-			reg.NewV("nil-v.llel", nil)
+			reg.New("nil.llel", nil)
 		})
 	})
 
@@ -614,8 +615,8 @@ func TestUnitProcs_Register(t *testing.T) {
 		p := reg.Register(&procs.Proc{
 			Name:    "llels/test/echo.llel",
 			Aliases: []string{"echo.llel"},
-			Run: func(args ...string) error {
-				fmt.Println(strings.Join(args, " "))
+			Run: func() error {
+				fmt.Println(strings.Join(os.Args[1:], " "))
 				return nil
 			},
 		})
@@ -633,7 +634,7 @@ func TestUnitProcs_Register(t *testing.T) {
 		require.Equal(t, "echo.llel", p2.Name)
 
 		// Test direct in-process Exec
-		require.NoError(t, p.Exec("hello", "world"))
+		require.NoError(t, p.Exec())
 
 		// Test Command builder
 		cmd := p.Command("id:my-id", "arg1")

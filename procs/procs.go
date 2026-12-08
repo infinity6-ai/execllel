@@ -15,13 +15,6 @@ import (
 // EnvProc is the environment variable used by execllel to trigger virtual proc execution in child processes.
 const EnvProc = execpool.EnvProc
 
-// MainFunc defines the entry point function for a virtual program.
-type MainFunc func() error
-
-// MainFuncV defines the entry point function for a void virtual program.
-// Any panic is automatically recovered and treated as an execution error.
-type MainFuncV func()
-
 // Proc represents a registered virtual program.
 type Proc struct {
 	// Name is the unique identifier for the virtual program (e.g. "llels/os/mkdir.llel").
@@ -30,17 +23,8 @@ type Proc struct {
 	// Aliases are optional additional names that resolve to this virtual program.
 	Aliases []string
 
-	// Run is the execution function receiving command-line arguments (excluding program name).
-	Run func(args ...string) error
-
-	// RunV is an optional void execution function. Any panic is recovered and treated as an error.
-	RunV func(args ...string)
-
-	// Main is an optional parameterless main function (reads os.Args[1:] via os.Args).
-	Main func() error
-
-	// MainV is an optional void parameterless main function.
-	MainV func()
+	// Run is the execution function for this virtual program.
+	Run func() error
 }
 
 // String returns the virtual program's identifier.
@@ -90,10 +74,10 @@ func (p *Proc) Args(args ...string) []string {
 	return append([]string{p.Name}, args...)
 }
 
-// Exec executes the virtual program directly in-process with the given arguments.
-func (p *Proc) Exec(args ...string) error {
+// Exec executes the virtual program directly in-process.
+func (p *Proc) Exec() error {
 	if p.Run != nil {
-		return p.Run(args...)
+		return p.Run()
 	}
 	return fmt.Errorf("proc %s has nil execution function", p.Name)
 }
@@ -112,7 +96,7 @@ func NewRegistry() *Registry {
 }
 
 // Register registers a Proc in the registry.
-// It panics if p is nil, has an empty Name, has no execution function, or if the Name is already registered.
+// It panics if p is nil, has an empty Name, has a nil Run, or if the Name is already registered.
 func (r *Registry) Register(p *Proc) *Proc {
 	if p == nil {
 		panic("procs: cannot register nil Proc")
@@ -120,51 +104,8 @@ func (r *Registry) Register(p *Proc) *Proc {
 	if p.Name == "" {
 		panic("procs: Proc name cannot be empty")
 	}
-	if p.Run == nil && p.RunV == nil && p.Main == nil && p.MainV == nil {
-		panic("procs: Proc main func cannot be nil")
-	}
-
-	// Normalize execution to p.Run
 	if p.Run == nil {
-		if p.RunV != nil {
-			p.Run = func(args ...string) (err error) {
-				defer func() {
-					if rec := recover(); rec != nil {
-						if e, ok := rec.(error); ok {
-							err = e
-						} else {
-							err = fmt.Errorf("%v", rec)
-						}
-					}
-				}()
-				p.RunV(args...)
-				return nil
-			}
-		} else if p.Main != nil {
-			p.Run = func(args ...string) error {
-				return p.Main()
-			}
-		} else if p.MainV != nil {
-			p.Run = func(args ...string) (err error) {
-				defer func() {
-					if rec := recover(); rec != nil {
-						if e, ok := rec.(error); ok {
-							err = e
-						} else {
-							err = fmt.Errorf("%v", rec)
-						}
-					}
-				}()
-				p.MainV()
-				return nil
-			}
-		}
-	}
-
-	if p.Main == nil {
-		p.Main = func() error {
-			return p.Run(os.Args[1:]...)
-		}
+		panic("procs: Proc main func cannot be nil")
 	}
 
 	r.mu.Lock()
@@ -178,11 +119,8 @@ func (r *Registry) Register(p *Proc) *Proc {
 	for _, alias := range p.Aliases {
 		if alias != "" && alias != p.Name {
 			aliasProc := &Proc{
-				Name:  alias,
-				Run:   p.Run,
-				RunV:  p.RunV,
-				Main:  p.Main,
-				MainV: p.MainV,
+				Name: alias,
+				Run:  p.Run,
 			}
 			r.procs[alias] = aliasProc
 		}
@@ -192,16 +130,8 @@ func (r *Registry) Register(p *Proc) *Proc {
 }
 
 // New creates and registers a Proc in one step.
-func (r *Registry) New(name string, main MainFunc) *Proc {
-	return r.Register(&Proc{Name: name, Main: main})
-}
-
-// NewV creates and registers a void virtual program in one step.
-func (r *Registry) NewV(name string, mainV MainFuncV) *Proc {
-	if mainV == nil {
-		panic("procs: Proc main func cannot be nil")
-	}
-	return r.Register(&Proc{Name: name, MainV: mainV})
+func (r *Registry) New(name string, run func() error) *Proc {
+	return r.Register(&Proc{Name: name, Run: run})
 }
 
 // Get looks up a Proc by name.
@@ -258,13 +188,8 @@ func Register(p *Proc) *Proc {
 }
 
 // New creates and registers a new virtual program in the default registry.
-func New(name string, main MainFunc) *Proc {
-	return defaultRegistry.New(name, main)
-}
-
-// NewV creates and registers a new void virtual program in the default registry.
-func NewV(name string, mainV MainFuncV) *Proc {
-	return defaultRegistry.NewV(name, mainV)
+func New(name string, run func() error) *Proc {
+	return defaultRegistry.New(name, run)
 }
 
 // Get looks up a virtual program by name in the default registry.
@@ -330,7 +255,7 @@ func Init() bool {
 				exitFunc(2)
 			}
 		}()
-		runErr = p.Exec(os.Args[1:]...)
+		runErr = p.Exec()
 	}()
 
 	if panicked {

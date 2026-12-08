@@ -38,3 +38,28 @@ func Must2[T1, T2 any](v1 T1, v2 T2, err error) (T1, T2) {
 func Val[T any](val T, err error) T {
 	return Must1(val, err)
 }
+
+// Void converts an error-returning function func() error into a void func() that panics if err != nil.
+func Void(fn func() error) func() {
+	return func() {
+		Must(fn())
+	}
+}
+
+// Catch converts a void function func() (which panics on error) into an error-returning function func() error,
+// recovering any panic and returning it as an error.
+func Catch(fn func()) func() error {
+	return func() (err error) {
+		defer func() {
+			if r := recover(); r != nil {
+				if e, ok := r.(error); ok {
+					err = e
+				} else {
+					err = fmt.Errorf("%v", r)
+				}
+			}
+		}()
+		fn()
+		return nil
+	}
+}
