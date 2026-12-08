@@ -17,6 +17,9 @@ type Options struct {
 	// ProcPool manages process slot concurrency across runners and pipelines (defaults to procpool.Default()).
 	ProcPool *procpool.Pool
 
+	// SkipFilter filters and cleanly skips command execution by ID or regular expression.
+	SkipFilter *execpool.SkipFilter
+
 	// Stdout is the default standard output writer for commands when PrefixedOutput is false.
 	Stdout io.Writer
 
@@ -93,6 +96,13 @@ func New(ctx context.Context, opts Options) *Runner {
 	poolOpts := execpool.Options{
 		ProcPool: pp,
 		BeforeProcess: func(cmd *execpool.Command) error {
+			if opts.SkipFilter != nil && opts.SkipFilter.Matches(cmd.ID) {
+				if logLifecycle && cap != nil {
+					cap.Skipped(cmd.ID)
+				}
+				return execpool.ErrSkip
+			}
+
 			if cmd.Dir == "" && opts.Dir != "" {
 				cmd.Dir = opts.Dir
 			}
@@ -126,7 +136,7 @@ func New(ctx context.Context, opts Options) *Runner {
 		},
 		AfterProcess: func(res *execpool.CommandResult) (bool, error) {
 			if cap != nil && res != nil && res.Command != nil {
-				if logLifecycle {
+				if res.Status != execpool.StatusSkipped && logLifecycle {
 					cap.Completed(res)
 				} else {
 					cap.Done(res.Command.ID)

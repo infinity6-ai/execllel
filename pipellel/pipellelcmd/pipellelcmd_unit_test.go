@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/infinity6-ai/execllel/execllel"
+	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/pipellel"
 	"github.com/infinity6-ai/execllel/pipellel/pipellelcmd"
 	"github.com/spf13/pflag"
@@ -260,5 +261,64 @@ func TestUnitPipellelcmd_LlelGraph(t *testing.T) {
 		err := rootCmd.Execute()
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "target pipeline \"nonexistent\" not found")
+	})
+}
+
+func TestUnitPipellelcmd_SkipCommands(t *testing.T) {
+	t.Run("Skip-commands with exact ID skips targeted command", func(t *testing.T) {
+		hub := pipellel.NewHub()
+
+		var ran1, ran2 bool
+		p1 := hub.PipeV("task-1", func(ctx context.Context, r *execllel.Runner) {
+			r.Cmd("id:cmd-1", "echo", "1").MustWait()
+			ran1 = true
+		})
+		p2 := hub.PipeV("task-2", func(ctx context.Context, r *execllel.Runner) {
+			r.Cmd("id:cmd-2", "echo", "2").MustWait()
+			ran2 = true
+		})
+		hub.Pipes("all", p1, p2)
+
+		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{Use: "app"})
+		rootCmd.SetArgs([]string{"all", "-S", "cmd-2"})
+
+		require.NoError(t, rootCmd.Execute())
+		require.True(t, ran1)
+		require.True(t, ran2) // task-2 pipe ran, but cmd-2 inside it was skipped
+	})
+
+	t.Run("Skip-commands with regex skips matching commands", func(t *testing.T) {
+		hub := pipellel.NewHub()
+
+		var res1, res2 *execpool.CommandResult
+		p1 := hub.PipeV("task-1", func(ctx context.Context, r *execllel.Runner) {
+			res1 = r.Cmd("id:compile-linux", "echo", "linux").MustWait()
+		})
+		p2 := hub.PipeV("task-2", func(ctx context.Context, r *execllel.Runner) {
+			res2 = r.Cmd("id:compile-darwin", "echo", "darwin").MustWait()
+		})
+		hub.Pipes("compile", p1, p2)
+
+		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{Use: "app"})
+		rootCmd.SetArgs([]string{"compile", "-S", "/darwin/"})
+
+		require.NoError(t, rootCmd.Execute())
+		require.NotNil(t, res1)
+		require.Equal(t, execpool.StatusCompleted, res1.Status)
+
+		require.NotNil(t, res2)
+		require.Equal(t, execpool.StatusSkipped, res2.Status)
+	})
+
+	t.Run("Skip-commands with invalid regex returns error", func(t *testing.T) {
+		hub := pipellel.NewHub()
+		hub.PipeV("noop", func(ctx context.Context, r *execllel.Runner) {})
+
+		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{Use: "app"})
+		rootCmd.SetArgs([]string{"noop", "-S", "/[bad-regex/"})
+
+		err := rootCmd.Execute()
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "invalid skip regex")
 	})
 }

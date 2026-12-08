@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/infinity6-ai/execllel/execllel"
+	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/must"
 	"github.com/infinity6-ai/execllel/pipellel"
 	"github.com/infinity6-ai/execllel/procpool"
@@ -76,6 +77,7 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 	var maxProcs int
 	var color string
 	var failFast bool
+	var skipCommands []string
 
 	rootCmd := &cobra.Command{
 		Use:   opts.Use,
@@ -93,6 +95,7 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 	rootCmd.PersistentFlags().IntVarP(&maxProcs, "max-procs", "j", 0, "Maximum number of parallel processes (default: host CPUs, or EXECLLEL_MAX_PROCS)")
 	rootCmd.PersistentFlags().StringVar(&color, "color", "auto", "Configure color output (auto, always, never)")
 	rootCmd.PersistentFlags().BoolVar(&failFast, "fast-fail", false, "Abort execution of remaining pipelines if a step fails")
+	rootCmd.PersistentFlags().StringSliceVarP(&skipCommands, "skip-commands", "S", nil, "Skip execution of commands by ID (comma-separated, or /regex/)")
 
 	pipes := hub.All()
 
@@ -124,11 +127,17 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 					colorOpt = &disabled
 				}
 
+				skipFilter, err := execpool.ParseSkipFilter(skipCommands...)
+				if err != nil {
+					return err
+				}
+
 				runOpts := pipellel.Options{
 					Target:   targetName,
 					FailFast: failFast,
 					Options: execllel.Options{
 						ProcPool:       pool,
+						SkipFilter:     skipFilter,
 						PrefixedOutput: true,
 						Color:          colorOpt,
 					},

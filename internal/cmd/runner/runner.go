@@ -29,6 +29,7 @@ type ExecutionFlags struct {
 	CaptureMaxLine    int
 	FastFail          bool
 	Color             string
+	SkipCommands      []string
 }
 
 // AddExecutionFlags registers execution flags onto the given cobra.Command.
@@ -40,6 +41,7 @@ func AddExecutionFlags(cmd *cobra.Command, flags *ExecutionFlags) {
 	cmd.Flags().IntVar(&flags.CaptureMaxLine, "capture-max-line", 0, "Maximum line byte size for line capturing before splitting into incomplete chunks (default: 64KB)")
 	cmd.Flags().BoolVar(&flags.FastFail, "fast-fail", false, "Do not start any new commands if a command fails (waits for currently running commands)")
 	cmd.Flags().StringVar(&flags.Color, "color", "auto", "Configure color output (auto, always, never)")
+	cmd.Flags().StringSliceVarP(&flags.SkipCommands, "skip-commands", "S", nil, "Skip execution of commands by ID (comma-separated, or /regex/)")
 }
 
 type syncWriter struct {
@@ -106,8 +108,20 @@ func ExecutePlan(ctx context.Context, cmd *cobra.Command, plan *plannedllel.Plan
 		defer func() { _ = cap.Close() }()
 	}
 
+	skipFilter, err := execpool.ParseSkipFilter(flags.SkipCommands...)
+	if err != nil {
+		return err
+	}
+
 	origBefore := plan.BeforeProcess
 	plan.BeforeProcess = func(c *plannedllel.Command) error {
+		if skipFilter != nil && skipFilter.Matches(c.Command.ID) {
+			if flags.Verbose && cap != nil {
+				cap.Skipped(c.Command.ID)
+			}
+			return plannedllel.ErrSkip
+		}
+
 		if flags.FastFail {
 			fastFailMu.Lock()
 			failed := fastFailed

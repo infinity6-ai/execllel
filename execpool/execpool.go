@@ -2,6 +2,7 @@ package execpool
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -14,6 +15,9 @@ import (
 	"github.com/infinity6-ai/execllel/must"
 	"github.com/infinity6-ai/execllel/procpool"
 )
+
+// ErrSkip can be returned by BeforeProcess to cleanly skip command execution without treating it as an error.
+var ErrSkip = errors.New("skip command")
 
 // EnvProc is the environment variable used by execllel to trigger virtual proc execution.
 const EnvProc = "EXECLLEL_PROC"
@@ -293,6 +297,24 @@ func (p *Pool) executeJob(job *Job) {
 
 	if p.opts.BeforeProcess != nil {
 		if err := p.opts.BeforeProcess(&job.cmd); err != nil {
+			if errors.Is(err, ErrSkip) {
+				job.status = StatusSkipped
+				job.result.Status = StatusSkipped
+				job.err = nil
+				job.mu.Unlock()
+
+				if p.opts.AfterProcess != nil {
+					_, afterErr := p.opts.AfterProcess(job.result)
+					if afterErr != nil {
+						p.recordError(afterErr)
+					}
+				}
+
+				close(job.doneChan)
+				p.wg.Done()
+				return
+			}
+
 			hookErr := fmt.Errorf("before process hook failed for command %s: %w", job.id, err)
 			job.status = StatusFailed
 			job.err = hookErr

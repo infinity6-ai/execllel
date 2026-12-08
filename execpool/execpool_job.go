@@ -22,6 +22,7 @@ const (
 	StatusFailed    JobStatus = "failed"
 	StatusStopped   JobStatus = "stopped"
 	StatusKilled    JobStatus = "killed"
+	StatusSkipped   JobStatus = "skipped"
 )
 
 func (s JobStatus) String() string {
