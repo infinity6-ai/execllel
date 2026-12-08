@@ -58,10 +58,12 @@ my-repo/
 └── _build/                    # Ignored by 'go test ./...'
     ├── main.go                # Build tool entry point (package main)
     └── internal/              # Private packages scoped ONLY to the build tool
-        ├── cmds.sh            # Optional shell fallback scripts if needed
         ├── dist/              # Distribution and archive packaging logic
         │   ├── dist.go
         │   └── dist_unit_test.go
+        ├── ghpages/           # GitHub Pages publisher logic
+        │   ├── ghpages.go
+        │   └── ...
         └── versioninc/        # Automated SemVer bumper logic
             ├── versioninc.go
             └── versioninc_unit_test.go

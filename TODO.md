@@ -51,27 +51,27 @@ Per `GEMINI.md`:
   - Replaced `bash _build/internal/cmds.sh release_push` in `release-push` and `release-do` pipes.
 
 ### 5. Remove `_build/internal/cmds.sh` & Documentation Cleanup
-- [ ] Delete `_build/internal/cmds.sh`.
-- [ ] Remove `cmds.sh` line from `BUILD_HOWTO.md`.
-- [ ] Verify no lingering references to `cmds.sh` across the codebase using `grep_search`.
+- [x] Delete `_build/internal/cmds.sh`.
+- [x] Remove `cmds.sh` line from `BUILD_HOWTO.md`.
+- [x] Verify no lingering references to `cmds.sh` across the codebase using `grep_search`.
 
 ### 6. Validation & Verification
-- [ ] Run full test suite:
+- [x] Run full test suite:
   ```bash
   go test -run '^TestUnit.*$' ./... ./_build/internal/...
   ```
-- [ ] Run repository verification:
+- [x] Run repository verification:
   ```bash
   ./build.sh --show-cmds verify
   ./build.sh --show-cmds -j 1 verify
   ```
-- [ ] Validate release commands:
+- [x] Validate release commands:
   ```bash
   ./build.sh release exists
   ./build.sh release exists --not
   ./build.sh release check
   ```
-- [ ] Validate GitHub Pages publisher in dry-run mode:
+- [x] Validate GitHub Pages publisher in dry-run mode:
   ```bash
   EXECLLEL_PUSH_DRY_RUN=1 ./build.sh release push
   EXECLLEL_PUSH_DRY_RUN=1 ./build.sh release push --push-latest
