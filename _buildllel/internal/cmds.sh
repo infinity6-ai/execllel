@@ -37,7 +37,7 @@ function cmd_release() {
 }
 
 function cmd_release_push() {
-  local _channel="${1:-latest}"
+  local _channel="${1?"release channel/version is required (must be 'latest' or 'edge')"}"
   if [ "$_channel" != "latest" ] && [ "$_channel" != "edge" ]; then
     echo "invalid release channel: '$_channel' (must be 'latest' or 'edge')" 1>&2
     return 1

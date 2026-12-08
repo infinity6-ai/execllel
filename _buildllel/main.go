@@ -156,17 +156,17 @@ func main() {
 	}).DependsOn(verify).WithGroup(releaseGroup).WithCmd("do").WithDesc("Tag and push Git release after verification")
 
 	hub.PipeV("release-push", func(ctx context.Context, r *execllel.Runner) {
-		channel := "latest"
 		args := pipellelcmd.Args(ctx)
-		if len(args) > 0 {
-			channel = strings.ToLower(args[0])
+		if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
+			panic(fmt.Errorf("release channel/version is required: specify 'edge' or 'latest' (e.g. ./build.sh release push edge)"))
 		}
+		channel := strings.ToLower(strings.TrimSpace(args[0]))
 		if channel != "latest" && channel != "edge" {
 			panic(fmt.Errorf("invalid release channel %q: must be 'latest' or 'edge'", channel))
 		}
 		r.Cmd("id:release-push", "bash", "_buildllel/internal/cmds.sh", "release_push", channel).MustWait()
-	}).DependsOn(distPipe).WithGroup(releaseGroup).WithCmd("push [edge|latest]").
-		WithDesc("Publish distribution artifacts to orphaned gh-pages branch [latest|edge]")
+	}).DependsOn(distPipe).WithGroup(releaseGroup).WithCmd("push <edge|latest>").
+		WithDesc("Publish distribution artifacts to orphaned gh-pages branch <edge|latest>")
 
 	// 11. All: complete build lifecycle (clean -> tidy -> verify -> build -> compile -> dist)
 	hub.Pipes("all", clean, tidy, build, distPipe).WithDesc("Execute full build lifecycle (clean, tidy, verify, build, dist)")
