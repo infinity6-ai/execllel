@@ -1,7 +1,7 @@
 #!/bin/bash -e
 
 function cmd_version() {
-  go run ./_buildllel version "$@"
+  go run ./_build version "$@"
 }
 
 function cmd_release_exists() {

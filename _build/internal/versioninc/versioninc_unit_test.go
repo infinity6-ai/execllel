@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/infinity6-ai/execllel/_buildllel/internal/versioninc"
+	"github.com/infinity6-ai/execllel/_build/internal/versioninc"
 	"github.com/stretchr/testify/require"
 )
 

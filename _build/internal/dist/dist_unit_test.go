@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/infinity6-ai/execllel/_buildllel/internal/dist"
+	"github.com/infinity6-ai/execllel/_build/internal/dist"
 	"github.com/stretchr/testify/require"
 )
 

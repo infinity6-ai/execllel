@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/infinity6-ai/execllel/_buildllel/internal/dist"
-	"github.com/infinity6-ai/execllel/_buildllel/internal/versioninc"
+	"github.com/infinity6-ai/execllel/_build/internal/dist"
+	"github.com/infinity6-ai/execllel/_build/internal/versioninc"
 	"github.com/infinity6-ai/execllel/execllel"
 	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/internal/errutil"
@@ -53,7 +53,7 @@ func main() {
 
 	// 4. Test subgroup: unit and manual test suites
 	testUnit := hub.PipeV("test-unit", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:test-unit", "NO_COLOR=1", "go", "test", "-run", "^TestUnit.*$", "./...", "./_buildllel/internal/...").MustWait()
+		r.Cmd("id:test-unit", "NO_COLOR=1", "go", "test", "-run", "^TestUnit.*$", "./...", "./_build/internal/...").MustWait()
 	}).WithGroup(testGroup).WithCmd("unit").WithDesc("Run unit test suite")
 
 	testManual := hub.PipeV("test-manual", func(ctx context.Context, r *execllel.Runner) {
@@ -65,7 +65,7 @@ func main() {
 
 	// 5. Run linter (go vet)
 	lint := hub.PipeV("lint", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:lint", "go", "vet", "./...", "./_buildllel", "./_buildllel/internal/...").MustWait()
+		r.Cmd("id:lint", "go", "vet", "./...", "./_build", "./_build/internal/...").MustWait()
 	}).WithDesc("Run go vet static analysis")
 
 	// 6. Verify: runs unit tests and linter in parallel
@@ -159,7 +159,7 @@ func main() {
 	var notExists bool
 
 	hub.PipeV("release-exists", func(ctx context.Context, r *execllel.Runner) {
-		cmdArgs := []string{"id:release-exists", "bash", "_buildllel/internal/cmds.sh", "release_exists"}
+		cmdArgs := []string{"id:release-exists", "bash", "_build/internal/cmds.sh", "release_exists"}
 		isNot := notExists
 		if cmd := pipellelcmd.Command(ctx); cmd != nil {
 			if n, err := cmd.Flags().GetBool("not"); err == nil && n {
@@ -174,13 +174,13 @@ func main() {
 
 	// Pre-flight check: validates clean git status, upstream tracking, and tag absence
 	releaseCheck := hub.PipeV("release-check", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:release-check", "bash", "_buildllel/internal/cmds.sh", "release_check").MustWait()
+		r.Cmd("id:release-check", "bash", "_build/internal/cmds.sh", "release_check").MustWait()
 	}).WithGroup(releaseGroup).WithCmd("check").WithDesc("Pre-flight check: verify clean status, synced upstream, tag does not exist")
 
 	var pushLatest bool
 
 	hub.PipeV("release-push", func(ctx context.Context, r *execllel.Runner) {
-		cmdArgs := []string{"id:release-push", "bash", "_buildllel/internal/cmds.sh", "release_push"}
+		cmdArgs := []string{"id:release-push", "bash", "_build/internal/cmds.sh", "release_push"}
 		isLatest := pushLatest
 		if cmd := pipellelcmd.Command(ctx); cmd != nil {
 			if l, err := cmd.Flags().GetBool("push-latest"); err == nil && l {
@@ -207,13 +207,13 @@ func main() {
 
 	// Create and push Git release tag
 	releaseTag := hub.PipeV("release-tag", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:release-tag", "bash", "_buildllel/internal/cmds.sh", "release_tag").MustWait()
+		r.Cmd("id:release-tag", "bash", "_build/internal/cmds.sh", "release_tag").MustWait()
 	}).DependsOn(releaseDist).WithGroup(releaseGroup).WithCmd("tag").
 		WithDesc("Create and push Git release tag after pre-flight check and packaging")
 
 	// Full release lifecycle: check -> verify -> compile -> dist -> tag -> push (edge + latest)
 	hub.PipeV("release-do", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:release-push", "bash", "_buildllel/internal/cmds.sh", "release_push", "--push-latest").MustWait()
+		r.Cmd("id:release-push", "bash", "_build/internal/cmds.sh", "release_push", "--push-latest").MustWait()
 	}).DependsOn(releaseTag).WithGroup(releaseGroup).WithCmd("do").
 		WithDesc("Full release lifecycle (check -> verify -> compile -> dist -> tag -> push latest)")
 
@@ -221,7 +221,7 @@ func main() {
 	hub.Pipes("all", clean, tidy, build, distPipe).WithDesc("Execute full build lifecycle (clean, tidy, verify, build, dist)")
 
 	cmd := pipellelcmd.New(hub, pipellelcmd.Options{
-		Use:   "buildllel",
+		Use:   "build",
 		Short: "Execllel project build tool and task runner",
 	})
 	if existsCmd, _, err := cmd.Find([]string{"release", "exists"}); err == nil && existsCmd != nil {
