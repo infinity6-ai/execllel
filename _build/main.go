@@ -7,12 +7,11 @@ import (
 	"github.com/infinity6-ai/execllel/_build/internal/dist"
 	"github.com/infinity6-ai/execllel/_build/internal/versioninc"
 	"github.com/infinity6-ai/execllel/execllel"
+	"github.com/infinity6-ai/execllel/llels"
 	"github.com/infinity6-ai/execllel/must"
 	"github.com/infinity6-ai/execllel/pipellel"
 	"github.com/infinity6-ai/execllel/pipellel/pipellelcmd"
 	"github.com/infinity6-ai/execllel/procs"
-	"github.com/infinity6-ai/execllel/shs/shgit"
-	"github.com/infinity6-ai/execllel/shs/shos"
 	"github.com/infinity6-ai/execllel/version"
 	"github.com/spf13/pflag"
 )
@@ -46,7 +45,7 @@ func main() {
 
 	// 1. Clean build artifacts and temporary files
 	clean := hub.PipeV("clean", func(ctx context.Context, r *execllel.Runner) {
-		shos.Rm.Cmd(r, "id:clean", "-rf", "bin", "target").MustWait()
+		llels.Rm.Cmd(r, "id:clean", "-rf", "bin", "target").MustWait()
 	}).WithDesc("Remove build artifacts and temporary files")
 
 	// 2. Format Go source files
@@ -69,7 +68,7 @@ func main() {
 
 	// Increment version in version/version.go
 	hub.PipeV("version-inc", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:version-inc", versionIncProc.Name()).MustWait()
+		versionIncProc.Cmd(r, "id:version-inc").MustWait()
 	}).WithDesc("Increment the patch number in version/version.go")
 
 	// Groups for organizing CLI subcommands
@@ -139,7 +138,7 @@ func main() {
 
 	// 9. Dist: package compiled binaries into target/dist/
 	distPipe := hub.PipeV("dist", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:dist", distProc.Name()).MustWait()
+		distProc.Cmd(r, "id:dist").MustWait()
 	}).DependsOn(compile).
 		WithDesc("Package all cross-compiled binaries into target/dist/ (.tar.gz, .base64.txt, .sha256.txt)")
 
@@ -155,7 +154,7 @@ func main() {
 			args = append(args, "--not")
 		}
 		args = append(args, ver)
-		shgit.TagExists.Cmd(r, args...).MustWait()
+		llels.TagExists.Cmd(r, args...).MustWait()
 	}).WithGroup(releaseGroup).WithCmd("exists").WithDesc("Check if Git release tag already exists").
 		WithFlags(func(flags *pflag.FlagSet) {
 			flags.BoolVarP(&notExists, "not", "n", false, "Fail if the release tag already exists (succeed if it does not)")

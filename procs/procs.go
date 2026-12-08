@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"os"
 	"runtime/debug"
+	"strings"
 	"sync"
 
+	"github.com/infinity6-ai/execllel/execllel"
 	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/must"
 )
@@ -23,15 +25,32 @@ type MainFunc func() error
 // and treated as an execution error (exiting with code 1 instead of crashing with stack trace).
 type MainFuncV func()
 
-// Proc represents a registered virtual program.
-type Proc struct {
-	name string
-	main MainFunc
+// Def defines a virtual program to register.
+type Def struct {
+	// Name is the unique identifier for the virtual program (e.g. "llels/os/mkdir.llel").
+	Name string
+
+	// Aliases are optional additional names that resolve to this virtual program.
+	Aliases []string
+
+	// Run is the execution function receiving command-line arguments (excluding program name).
+	Run func(args ...string) error
+
+	// RunV is a void execution function. Any panic is recovered and treated as an error.
+	RunV func(args ...string)
 }
 
-// Name returns the virtual program's identifier (e.g. "clean.llel").
-func (p *Proc) Name() string {
-	return p.name
+// Proc represents a registered virtual program.
+type Proc struct {
+	Name string
+	name string
+	main MainFunc
+	run  func(args ...string) error
+}
+
+// String returns the virtual program's identifier.
+func (p *Proc) String() string {
+	return p.Name
 }
 
 // Main returns the underlying MainFunc entrypoint.
@@ -40,22 +59,56 @@ func (p *Proc) Main() MainFunc {
 }
 
 // Command returns an unsubmitted execpool.Command configured to invoke this virtual program.
+// If any argument starts with "id:", it is recognized as the command ID.
 func (p *Proc) Command(args ...string) execpool.Command {
-	return execpool.Cmd(p.name, args...)
+	var id string
+	var cleanArgs []string
+	for _, arg := range args {
+		if strings.HasPrefix(arg, "id:") {
+			id = arg
+		} else {
+			cleanArgs = append(cleanArgs, arg)
+		}
+	}
+	if id != "" {
+		return execpool.Cmd(id, append([]string{p.Name}, cleanArgs...)...)
+	}
+	return execpool.Cmd(p.Name, args...)
+}
+
+// Cmd submits this virtual program to the runner and returns the Job handle.
+// If any argument starts with "id:", it is recognized as the command ID.
+func (p *Proc) Cmd(r *execllel.Runner, args ...string) *execpool.Job {
+	var id string
+	var cleanArgs []string
+	for _, arg := range args {
+		if strings.HasPrefix(arg, "id:") {
+			id = arg
+		} else {
+			cleanArgs = append(cleanArgs, arg)
+		}
+	}
+	if id != "" {
+		return r.Cmd(id, append([]string{p.Name}, cleanArgs...)...)
+	}
+	return r.Cmd(p.Name, args...)
 }
 
 // Args returns the command invocation slice with the proc name as the first element:
-// []string{p.name, args...}
+// []string{p.Name, args...}
 func (p *Proc) Args(args ...string) []string {
-	return append([]string{p.name}, args...)
+	return append([]string{p.Name}, args...)
 }
 
-// Run executes the virtual program's MainFunc directly in-process.
-func (p *Proc) Run() error {
-	if p.main == nil {
-		return fmt.Errorf("proc %s has nil main function", p.name)
+// Run executes the virtual program directly in-process with the given arguments.
+func (p *Proc) Run(args ...string) error {
+	if p.run != nil {
+		return p.run(args...)
 	}
-	return p.main()
+	if p.main != nil {
+		return p.main()
+	}
+	return fmt.Errorf("proc %s has nil main function", p.Name)
 }
 
 // Registry manages registered virtual programs with thread-safe access.
@@ -77,11 +130,22 @@ func (r *Registry) Register(p *Proc) *Proc {
 	if p == nil {
 		panic("procs: cannot register nil Proc")
 	}
-	if p.name == "" {
+	if p.Name == "" && p.name == "" {
 		panic("procs: Proc name cannot be empty")
 	}
-	if p.main == nil {
+	if p.Name == "" {
+		p.Name = p.name
+	}
+	if p.name == "" {
+		p.name = p.Name
+	}
+	if p.main == nil && p.run == nil {
 		panic("procs: Proc main func cannot be nil")
+	}
+	if p.main == nil && p.run != nil {
+		p.main = func() error {
+			return p.run(os.Args[1:]...)
+		}
 	}
 
 	r.mu.Lock()
@@ -91,6 +155,60 @@ func (r *Registry) Register(p *Proc) *Proc {
 		panic(fmt.Sprintf("procs: %q is already registered", p.name))
 	}
 	r.procs[p.name] = p
+	return p
+}
+
+// RegisterDef registers a virtual program from a Def specification.
+func (r *Registry) RegisterDef(def Def) *Proc {
+	if def.Name == "" {
+		panic("procs: Def.Name cannot be empty")
+	}
+	if def.Run == nil && def.RunV == nil {
+		panic(fmt.Sprintf("procs: Def %q must provide Run or RunV", def.Name))
+	}
+
+	runFn := def.Run
+	if runFn == nil {
+		runFn = func(args ...string) (err error) {
+			defer func() {
+				if rec := recover(); rec != nil {
+					if e, ok := rec.(error); ok {
+						err = e
+					} else {
+						err = fmt.Errorf("%v", rec)
+					}
+				}
+			}()
+			def.RunV(args...)
+			return nil
+		}
+	}
+
+	mainFn := func() error {
+		return runFn(os.Args[1:]...)
+	}
+
+	p := &Proc{
+		Name: def.Name,
+		name: def.Name,
+		main: mainFn,
+		run:  runFn,
+	}
+
+	r.Register(p)
+
+	for _, alias := range def.Aliases {
+		if alias != "" && alias != def.Name {
+			aliasProc := &Proc{
+				Name: alias,
+				name: alias,
+				main: mainFn,
+				run:  runFn,
+			}
+			r.Register(aliasProc)
+		}
+	}
+
 	return p
 }
 
@@ -169,9 +287,17 @@ func init() {
 	execpool.RegisterProcResolver(defaultRegistry)
 }
 
-// Register registers an existing Proc in the default registry.
-func Register(p *Proc) *Proc {
-	return defaultRegistry.Register(p)
+// Register registers a virtual program in the default registry.
+// Target can be a procs.Def or an existing *procs.Proc.
+func Register(target any) *Proc {
+	switch v := target.(type) {
+	case Def:
+		return defaultRegistry.RegisterDef(v)
+	case *Proc:
+		return defaultRegistry.Register(v)
+	default:
+		panic(fmt.Sprintf("procs.Register: unsupported type %T (expected procs.Def or *procs.Proc)", target))
+	}
 }
 
 // New creates and registers a new virtual program in the default registry.

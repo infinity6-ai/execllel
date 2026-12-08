@@ -117,7 +117,7 @@ func TestUnitRegistry_Management(t *testing.T) {
 				dummy := func() error { return nil }
 				p := r.New("my-task.llel", dummy)
 				require.NotNil(t, p)
-				require.Equal(t, "my-task.llel", p.Name())
+				require.Equal(t, "my-task.llel", p.Name)
 
 				got, ok := r.Get("my-task.llel")
 				require.True(t, ok)
@@ -208,7 +208,7 @@ func TestUnitProc_Methods(t *testing.T) {
 		reg := procs.NewRegistry()
 		p := reg.New(s.pName, s.pFunc)
 
-		require.Equal(t, s.pName, p.Name())
+		require.Equal(t, s.pName, p.Name)
 		require.NotNil(t, p.Main())
 
 		// Test Command()
@@ -390,13 +390,13 @@ func TestUnitProc_ExecutionThroughRunner(t *testing.T) {
 		})
 	})
 
-	t.Run("Runs virtual proc via p.Name() method in r.Cmd", func(t *testing.T) {
+	t.Run("Runs virtual proc via p.Name field in r.Cmd", func(t *testing.T) {
 		echoProc, ok := procs.Get("test-echo.llel")
 		require.True(t, ok)
 
 		check(t, testScenario{
 			runFunc: func(t *testing.T, r *execllel.Runner, out *bytes.Buffer) {
-				r.Cmd("id:echo-proc", echoProc.Name(), "--force")
+				r.Cmd("id:echo-proc", echoProc.Name, "--force")
 			},
 			validate: func(t *testing.T, output string) {
 				require.Contains(t, output, "echo-proc 1 - --force")
@@ -605,5 +605,40 @@ func TestUnitProc_NewV(t *testing.T) {
 		res, _ := job.Result()
 		require.Equal(t, 1, *res.ExitCode)
 		require.Contains(t, stderr.String(), "void panic error")
+	})
+}
+
+func TestUnitProcs_RegisterDef(t *testing.T) {
+	t.Run("Register Def with Run and Aliases", func(t *testing.T) {
+		reg := procs.NewRegistry()
+		p := reg.RegisterDef(procs.Def{
+			Name:    "llels/test/echo.llel",
+			Aliases: []string{"echo.llel"},
+			Run: func(args ...string) error {
+				fmt.Println(strings.Join(args, " "))
+				return nil
+			},
+		})
+
+		require.Equal(t, "llels/test/echo.llel", p.Name)
+		require.Equal(t, "llels/test/echo.llel", p.String())
+
+		// Look up canonical name and alias
+		p1, ok1 := reg.Get("llels/test/echo.llel")
+		require.True(t, ok1)
+		require.Equal(t, p, p1)
+
+		p2, ok2 := reg.Get("echo.llel")
+		require.True(t, ok2)
+		require.Equal(t, "echo.llel", p2.Name)
+
+		// Test direct in-process Run
+		require.NoError(t, p.Run("hello", "world"))
+
+		// Test Command builder
+		cmd := p.Command("id:my-id", "arg1")
+		require.Equal(t, "my-id", cmd.ID)
+		require.Equal(t, "llels/test/echo.llel", cmd.Cmd[0])
+		require.Equal(t, "arg1", cmd.Cmd[1])
 	})
 }
