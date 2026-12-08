@@ -34,10 +34,10 @@ Per `GEMINI.md`:
 - [x] Replace `bash _build/internal/cmds.sh release_check` in `release-check` pipe in `_build/main.go`.
 
 ### 3. Migrate `release-tag` to Pure Go
-- [ ] Implement tag creation and push directly using `r.Cmd`:
+- [x] Implement tag creation and push directly using `r.Cmd`:
   - `r.Cmd("id:tag-create", "git", "tag", ver).MustWait()`
   - Respect `EXECLLEL_PUSH_DRY_RUN`: skip remote push `r.Cmd("id:tag-push", "git", "push", "origin", ver)` if dry run is active.
-- [ ] Replace `bash _build/internal/cmds.sh release_tag` in `release-tag` pipe in `_build/main.go`.
+- [x] Replace `bash _build/internal/cmds.sh release_tag` in `release-tag` pipe in `_build/main.go`.
 
 ### 4. Migrate `release-push` (GitHub Pages Publisher) to Go
 - [ ] Create `_build/internal/ghpages/` following the modular <100 LOC rule:

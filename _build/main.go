@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/infinity6-ai/execllel/_build/internal/dist"
 	"github.com/infinity6-ai/execllel/_build/internal/versioninc"
@@ -225,7 +226,14 @@ func main() {
 
 	// Create and push Git release tag
 	releaseTag := hub.PipeV("release-tag", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:release-tag", "bash", "_build/internal/cmds.sh", "release_tag").MustWait()
+		ver := version.Version()
+		r.Cmd("id:tag-create", "git", "tag", ver).MustWait()
+
+		if os.Getenv("EXECLLEL_PUSH_DRY_RUN") == "1" {
+			fmt.Printf("==> Dry run: skipping git push origin %s\n", ver)
+			return
+		}
+		r.Cmd("id:tag-push", "git", "push", "origin", ver).MustWait()
 	}).DependsOn(releaseDist).WithGroup(releaseGroup).WithCmd("tag").
 		WithDesc("Create and push Git release tag after pre-flight check and packaging")
 
