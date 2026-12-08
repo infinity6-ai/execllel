@@ -21,7 +21,30 @@ func Prepare(ctx context.Context) *cobra.Command {
 	var rootCmd = &cobra.Command{
 		Version: version.Version(),
 		Use:     "execllel",
-		Short:   "execllel",
+		Short:   "High-performance parallel process executor and DAG task runner",
+		Long: `execllel is a lightweight, high-performance Go CLI and library for orchestrating
+parallel process execution, DAG task workflows, and real-time streaming logs.
+
+Shell Autocompletion:
+  To enable tab completion in your current shell:
+    Bash:        source <(execllel completion bash)
+    Zsh:         source <(execllel completion zsh)
+    Fish:        execllel completion fish | source
+    PowerShell:  execllel completion powershell | Out-String | Invoke-Expression
+
+  To make it permanent, add the command above to your shell startup file (~/.bashrc, ~/.zshrc).`,
+		Example: `  # Run an execution plan:
+  execllel run plan.json
+
+  # Execute a command template concurrently across input lines:
+  cat urls.txt | execllel pool -j 4 -- curl -sSL :execllel
+
+  # Check for updates or apply self-update:
+  execllel update check
+  execllel update do
+
+  # Enable shell autocompletion:
+  source <(execllel completion bash)`,
 	}
 
 	rootCmd.AddCommand(&cobra.Command{

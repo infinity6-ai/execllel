@@ -60,6 +60,58 @@ go install github.com/infinity6-ai/execllel@latest
 
 ---
 
+## Shell Autocompletion
+
+Enable tab autocompletion for subcommands, flags, and parameters in your shell:
+
+### Bash
+
+To load completions in the current session:
+
+```bash
+source <(execllel completion bash)
+```
+
+To load completions automatically on shell startup, add to your `~/.bashrc`:
+
+```bash
+echo 'source <(execllel completion bash)' >> ~/.bashrc
+```
+
+### Zsh
+
+To load completions in the current session:
+
+```zsh
+source <(execllel completion zsh)
+```
+
+To load completions automatically on shell startup, add to your `~/.zshrc`:
+
+```zsh
+echo 'source <(execllel completion zsh)' >> ~/.zshrc
+```
+
+*(Note: If compsys is not yet initialized in your `~/.zshrc`, run `autoload -U compinit; compinit` once beforehand).*
+
+### Fish
+
+To load completions permanently:
+
+```fish
+execllel completion fish > ~/.config/fish/completions/execllel.fish
+```
+
+### PowerShell
+
+Add to your `$PROFILE`:
+
+```powershell
+execllel completion powershell | Out-String | Invoke-Expression
+```
+
+---
+
 ## Self-Update
 
 Keep `execllel` up to date with built-in commands:

@@ -32,6 +32,11 @@ func TestUnitCmdExecllel_Prepare(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, poolCmd)
 	require.Equal(t, "pool [flags] <inputs.txt | ->", poolCmd.Use)
+
+	updateCmd, _, err := cmd.Find([]string{"update"})
+	require.NoError(t, err)
+	require.NotNil(t, updateCmd)
+	require.Equal(t, "update", updateCmd.Use)
 }
 
 func TestUnitCmdExecllel_Version(t *testing.T) {

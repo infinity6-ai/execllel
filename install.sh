@@ -117,6 +117,25 @@ case ":$PATH:" in
   *)
     printf "\n${CYAN}Notice:${RESET} %s is not in your PATH.\n" "$TARGET_DIR"
     printf "Add it to your shell configuration file (e.g. ~/.bashrc or ~/.zshrc):\n"
-    printf "  export PATH=\"%s:\$PATH\"\n\n" "$TARGET_DIR"
+    printf "  export PATH=\"%s:\$PATH\"\n" "$TARGET_DIR"
     ;;
 esac
+
+# Shell autocompletion tip
+printf "\n${CYAN}Shell autocompletion:${RESET}\n"
+CURRENT_SHELL="$(basename "${SHELL:-bash}")"
+case "$CURRENT_SHELL" in
+  zsh)
+    printf "  To enable tab completion, add to ~/.zshrc:\n"
+    printf "    source <(%s completion zsh)\n" "$BINARY_NAME"
+    ;;
+  fish)
+    printf "  To enable tab completion, run:\n"
+    printf "    %s completion fish > ~/.config/fish/completions/%s.fish\n" "$BINARY_NAME" "$BINARY_NAME"
+    ;;
+  *)
+    printf "  To enable tab completion, add to ~/.bashrc:\n"
+    printf "    source <(%s completion bash)\n" "$BINARY_NAME"
+    ;;
+esac
+printf "  Run '%s completion --help' for other shells.\n\n" "$BINARY_NAME"
