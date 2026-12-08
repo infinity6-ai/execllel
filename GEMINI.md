@@ -113,3 +113,81 @@ To run unit tests:
 # or:
 go test -run '^TestUnit.*$' ./...
 ```
+
+## Package & File Naming Conventions
+
+### 1. Directory and Package Alignment
+Every directory name must strictly match its Go package declaration (`package [name]`).
+- Example: the directory `shs/shsos/` must declare `package shsos`.
+- Example: the directory `shs/shsgit/` must declare `package shsgit`.
+- Never mismatch directory names with package names.
+
+### 2. File Naming Rule: `[module].go` or `[module]_[feature].go`
+Each `.go` file (that is not `main.go`) must be named `[module].go` or `[module]_[feature].go`, where `[module]` matches the directory/package name:
+- Single-file package: `capture/capture.go`
+- Multi-file package: `capture/capture_color.go`, `execpool/execpool_skip_filter.go`, `shs/shsos/shsos_rm.go`
+- Unit tests: `[module]_unit_test.go` or `[module]_[feature]_unit_test.go` (e.g. `capture_unit_test.go`, `shsos_unit_test.go`)
+
+### 3. Avoid "Bags of Stuff" Files
+Never bundle multiple distinct commands, utilities, or responsibilities into a single monolithic `.go` file exceeding 100 lines. Split them into clean, single-concern `[module]_[feature].go` files.
+
+---
+
+## Virtual Procs Architecture (`procs.Proc`)
+
+Virtual programs (procs) run inside isolated OS child processes with physical PIDs and standard I/O redirection.
+
+### 1. Minimalist Struct
+`procs.Proc` is strictly defined as:
+```go
+type Proc struct {
+    Name string
+    Run  func() error
+}
+```
+- **Zero parameters in `Run`**: Matches standard Go `func main()`.
+- Tasks that require arguments or flags simply inspect `os.Args[1:]` or invoke `flag.Parse()`.
+- Never introduce separate `Def`, `Main`, `MainV`, `RunV`, or `Aliases`. Keep `procs.Proc` as the single definition and runtime handle.
+
+### 2. Functional Composition with `must`
+Instead of adding void variants (`NewV`, `RunV`) to `procs`, compose using adapters in `must`:
+- **`must.Void(fn func() error) func()`**: Converts an error-returning function into a void function that panics on error.
+- **`must.Catch(fn func()) func() error`**: Converts a void function that uses `must.Must(...)` into an error-returning function by recovering any panic as an error.
+
+Example:
+```go
+var Clean = procs.Register(&procs.Proc{
+    Name: "shs/os/rm.llel",
+    Run: must.Catch(func() {
+        must.Must(os.RemoveAll("bin"))
+    }),
+})
+```
+
+### 3. Built-in Proc Methods
+Every `*procs.Proc` automatically provides:
+- **`proc.Name`**: String identifier (e.g. `"shs/os/rm.llel"`).
+- **`proc.Cmd(r, args...)`**: Submits directly to `*execllel.Runner` with automatic `id:` extraction.
+- **`proc.Command(args...)`**: Returns unsubmitted `execpool.Command`.
+- **`proc.Exec()`**: Executes in-process directly.
+
+---
+
+## Shell Suite Conventions (`shs/*`)
+
+Reusable, Go-native, cross-platform shell utilities belong under `shs/`:
+- **`shs/shsos`**: Filesystem operations (`shsos_rm.go`, `shsos_mkdir.go`, `shsos_touch.go`, `shsos_cp.go`, `shsos_mv.go`).
+- **`shs/shsgit`**: Git automation (`shsgit_tag_exists.go`).
+- Always import subpackages directly (e.g. `import "github.com/infinity6-ai/execllel/shs/shsos"`). Never create root re-export / barrel files like `shs.go`.
+- Virtual proc names use the `shs/[module]/[tool].llel` pattern (e.g. `"shs/os/rm.llel"`, `"shs/git/tag-exists.llel"`).
+
+---
+
+## Pipeline Execution & Error Flow Control
+
+1. **Inspecting Errors Without Failing the Pool**:
+   Use `res, err := r.Cmd(...).WaitResult()` or `res, err := r.Exec(...)` to branch on errors or non-zero exit codes without failing the runner or pool.
+2. **Inverted Exit Assertions**:
+   Use `.WithMustFail()` on commands or jobs that are expected to fail (succeeds if exit code != 0, fails if exit code == 0).
+3. **Pipes and CLI Arguments**:
+   Use `pipe.WithFlags(...)` and `pipe.WithArgs(&targetSlice, ...)` directly on pipeline definitions instead of reading flags or args from context keys.
