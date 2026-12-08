@@ -36,4 +36,132 @@ function cmd_release() {
   fi
 }
 
+function cmd_release_push() {
+  local _channel="${1:-latest}"
+  if [ "$_channel" != "latest" ] && [ "$_channel" != "edge" ]; then
+    echo "invalid release channel: '$_channel' (must be 'latest' or 'edge')" 1>&2
+    return 1
+  fi
+
+  local _dist_dir="target/dist"
+  if [ ! -d "$_dist_dir" ] || [ -z "$(ls -A "$_dist_dir" 2>/dev/null)" ]; then
+    echo "distribution directory '$_dist_dir' is missing or empty; run dist first" 1>&2
+    return 1
+  fi
+
+  local _remote_url
+  _remote_url="$(git config --get remote.origin.url 2>/dev/null || true)"
+  if [ -z "$_remote_url" ]; then
+    echo "error: no git remote.origin.url configured in current repository" 1>&2
+    return 1
+  fi
+
+  local _root_dir="$PWD"
+  local _tmp_dir
+  _tmp_dir="$(mktemp -d -t execllel-ghpages.XXXXXX)"
+  trap 'rm -rf "$_tmp_dir"' EXIT
+
+  echo "==> Preparing gh-pages release for channel: $_channel"
+
+  (
+    cd "$_tmp_dir"
+    git init -q
+    git config user.name "$(git -C "$_root_dir" config user.name 2>/dev/null || echo 'execllel-release')"
+    git config user.email "$(git -C "$_root_dir" config user.email 2>/dev/null || echo 'release@execllel.local')"
+    git remote add origin "$_remote_url"
+
+    # Fetch existing gh-pages to preserve the other channel (e.g. edge or latest)
+    if git fetch --depth 1 origin gh-pages:refs/heads/gh-pages 2>/dev/null; then
+      git checkout -q gh-pages
+    else
+      git checkout -q --orphan gh-pages
+    fi
+
+    # Ensure .nojekyll exists so GitHub Pages serves raw files without Jekyll processing
+    touch .nojekyll
+
+    # Update the target channel directory
+    mkdir -p "release/$_channel"
+    rm -rf "release/$_channel"/*
+    cp -r "$_root_dir/$_dist_dir"/* "release/$_channel/"
+
+    # Generate release/$_channel/index.html listing all downloadable artifacts
+    cat <<EOF > "release/$_channel/index.html"
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>execllel release - $_channel</title>
+  <style>
+    body { font-family: monospace; max-width: 900px; margin: 40px auto; padding: 0 20px; line-height: 1.6; }
+    h1 { border-bottom: 2px solid #333; padding-bottom: 8px; }
+    ul { list-style: none; padding: 0; }
+    li { margin: 10px 0; padding: 8px 12px; background: #f4f4f4; border-radius: 4px; display: flex; justify-content: space-between; }
+    a { color: #0366d6; text-decoration: none; font-weight: bold; }
+    a:hover { text-decoration: underline; }
+    .size { color: #666; font-size: 0.9em; }
+  </style>
+</head>
+<body>
+  <h1>execllel releases: $_channel</h1>
+  <p>Channel: <strong>$_channel</strong> | Updated: $(date -u +"%Y-%m-%d %H:%M:%SZ")</p>
+  <ul>
+EOF
+    for file in $(cd "release/$_channel" && ls -1 | grep -v 'index.html' | sort); do
+      local sz
+      sz=$(ls -lh "release/$_channel/$file" | awk '{print $5}')
+      echo "    <li><a href=\"$file\">$file</a><span class=\"size\">$sz</span></li>" >> "release/$_channel/index.html"
+    done
+    cat <<EOF >> "release/$_channel/index.html"
+  </ul>
+</body>
+</html>
+EOF
+
+    # Ensure root index.html redirects or lists available channels
+    if [ ! -f "index.html" ]; then
+      cat <<EOF > "index.html"
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>execllel releases</title>
+  <style>
+    body { font-family: monospace; max-width: 800px; margin: 40px auto; padding: 0 20px; line-height: 1.6; }
+    h1 { border-bottom: 2px solid #333; padding-bottom: 8px; }
+    ul { list-style: none; padding: 0; }
+    li { margin: 10px 0; font-size: 1.2em; }
+    a { color: #0366d6; text-decoration: none; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>execllel releases</h1>
+  <ul>
+    <li><a href="release/latest/">latest</a></li>
+    <li><a href="release/edge/">edge</a></li>
+  </ul>
+</body>
+</html>
+EOF
+    fi
+
+    # Create the SINGLE orphaned commit with zero parents
+    git add -A
+    local _tree
+    _tree="$(git write-tree)"
+    local _commit
+    _commit="$(git commit-tree "$_tree" -m "release($_channel): $(date -u +%Y-%m-%dT%H:%M:%SZ)")"
+    git update-ref refs/heads/gh-pages "$_commit"
+
+    if [ "${EXECLLEL_PUSH_DRY_RUN:-0}" == "1" ]; then
+      echo "==> Dry run: skipping remote git push (commit $_commit verified)"
+    else
+      echo "==> Force pushing single orphaned commit to origin gh-pages..."
+      git push -f origin gh-pages:refs/heads/gh-pages
+    fi
+  )
+
+  echo "==> Successfully released to gh-pages channel: $_channel"
+}
+
 _cmd="${1?"cmd is required"}"; shift; "cmd_${_cmd}" "$@"

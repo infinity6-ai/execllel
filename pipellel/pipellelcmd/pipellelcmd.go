@@ -1,6 +1,7 @@
 package pipellelcmd
 
 import (
+	"context"
 	"strings"
 
 	"github.com/infinity6-ai/execllel/execllel"
@@ -8,6 +9,19 @@ import (
 	"github.com/infinity6-ai/execllel/pipellel"
 	"github.com/spf13/cobra"
 )
+
+type argsKey struct{}
+
+// Args retrieves the command positional arguments passed to the pipeline via the CLI context.
+func Args(ctx context.Context) []string {
+	if ctx == nil {
+		return nil
+	}
+	if a, ok := ctx.Value(argsKey{}).([]string); ok {
+		return a
+	}
+	return nil
+}
 
 // Options configures the root Cobra command generated for the Hub.
 type Options struct {
@@ -78,7 +92,8 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 					},
 				}
 
-				return hub.Run(cmd.Context(), runOpts)
+				runCtx := context.WithValue(cmd.Context(), argsKey{}, args)
+				return hub.Run(runCtx, runOpts)
 			},
 		}
 

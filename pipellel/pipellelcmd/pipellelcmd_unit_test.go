@@ -107,4 +107,21 @@ func TestUnitPipellelcmd_Subgroups(t *testing.T) {
 		require.NoError(t, rootCmd.Execute())
 		require.True(t, ranAPI)
 	})
+
+	t.Run("Args extracts CLI positional arguments from context", func(t *testing.T) {
+		hub := pipellel.NewHub()
+
+		var receivedArgs []string
+		hub.PipeV("deploy", func(ctx context.Context, r *execllel.Runner) {
+			receivedArgs = pipellelcmd.Args(ctx)
+		}).WithDesc("Deploy target")
+
+		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{
+			Use: "app",
+		})
+
+		rootCmd.SetArgs([]string{"deploy", "staging", "--fast-fail"})
+		require.NoError(t, rootCmd.Execute())
+		require.Equal(t, []string{"staging"}, receivedArgs)
+	})
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/infinity6-ai/execllel/_buildllel/internal/dist"
@@ -153,6 +154,19 @@ func main() {
 	hub.PipeV("release-do", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("bash", "_buildllel/internal/cmds.sh", "release").MustWait()
 	}).DependsOn(verify).WithGroup(releaseGroup).WithCmd("do").WithDesc("Tag and push Git release after verification")
+
+	hub.PipeV("release-push", func(ctx context.Context, r *execllel.Runner) {
+		channel := "latest"
+		args := pipellelcmd.Args(ctx)
+		if len(args) > 0 {
+			channel = strings.ToLower(args[0])
+		}
+		if channel != "latest" && channel != "edge" {
+			panic(fmt.Errorf("invalid release channel %q: must be 'latest' or 'edge'", channel))
+		}
+		r.Cmd("id:release-push", "bash", "_buildllel/internal/cmds.sh", "release_push", channel).MustWait()
+	}).DependsOn(distPipe).WithGroup(releaseGroup).WithCmd("push [edge|latest]").
+		WithDesc("Publish distribution artifacts to orphaned gh-pages branch [latest|edge]")
 
 	// 11. All: complete build lifecycle (clean -> tidy -> verify -> build -> compile -> dist)
 	hub.Pipes("all", clean, tidy, build, distPipe).WithDesc("Execute full build lifecycle (clean, tidy, verify, build, dist)")
