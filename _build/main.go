@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/infinity6-ai/execllel/_build/internal/dist"
 	"github.com/infinity6-ai/execllel/_build/internal/versioninc"
@@ -79,7 +80,43 @@ func main() {
 	// 5. Test suite (runs go vet and unit tests in parallel, runs after tidy)
 	test := hub.PipeV("test", func(ctx context.Context, r *execllel.Runner) {
 		vetJob := r.Cmd("id:vet", "go", "vet", "./...", "./_build", "./_build/internal/...")
-		testCmd := append([]string{"go", "test", "-run", "^TestUnit.*$", "./...", "./_build/internal/..."}, testExtraArgs...)
+
+		testCmd := []string{"go", "test"}
+		if len(testExtraArgs) == 0 {
+			testCmd = append(testCmd, "-run", "^TestUnit.*$", "./...", "./_build/internal/...")
+		} else {
+			hasRun := false
+			hasTarget := false
+			skipNext := false
+			for _, arg := range testExtraArgs {
+				if skipNext {
+					skipNext = false
+					continue
+				}
+				if arg == "-run" || strings.HasPrefix(arg, "-run=") {
+					hasRun = true
+					if arg == "-run" {
+						skipNext = true
+					}
+					continue
+				}
+				if arg == "-timeout" || arg == "-tags" || arg == "-skip" || arg == "-count" {
+					skipNext = true
+					continue
+				}
+				if strings.HasPrefix(arg, "./") || strings.HasPrefix(arg, "/") || strings.Contains(arg, "/...") {
+					hasTarget = true
+				}
+			}
+			if !hasRun {
+				testCmd = append(testCmd, "-run", "^TestUnit.*$")
+			}
+			if !hasTarget {
+				testCmd = append(testCmd, "./...", "./_build/internal/...")
+			}
+			testCmd = append(testCmd, testExtraArgs...)
+		}
+
 		testJob := r.Cmd("id:test", testCmd...)
 		vetJob.MustWait()
 		testJob.MustWait()
