@@ -56,13 +56,13 @@ func (g *CmdGroup) WithParent(parent *CmdGroup) *CmdGroup {
 
 // Pipe represents a single pipeline target in the DAG.
 type Pipe struct {
-	hub           *Hub
-	Name          string
-	Description   string
-	Group         *CmdGroup
-	Cmd           string
-	Run           RunFunc
-	Deps          []string
+	hub             *Hub
+	Name            string
+	Description     string
+	Group           *CmdGroup
+	Cmd             string
+	Run             RunFunc
+	Deps            []string
 	Flags           FlagsFunc
 	ArgsTarget      *[]string
 	ArgsValidator   ArgsValidator

@@ -76,8 +76,8 @@ func TestUnitBuild(t *testing.T) {
 		check(t, testScenario{
 			name: "unix and windows binaries",
 			setupFiles: map[string]string{
-				"execllel-linux-amd64":          "ELF dummy binary",
-				"execllel-windows-amd64.exe":    "MZ dummy binary",
+				"execllel-linux-amd64":       "ELF dummy binary",
+				"execllel-windows-amd64.exe": "MZ dummy binary",
 			},
 			wantErr: false,
 			validateFiles: []string{

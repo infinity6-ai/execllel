@@ -140,13 +140,15 @@ func isEnvVar(s string) bool {
 // Cmd creates a Command parsed from arguments.
 //
 // Syntax:
-//   [id:<job-id>] [KEY=VALUE ...] [command] [args ...]
+//
+//	[id:<job-id>] [KEY=VALUE ...] [command] [args ...]
 //
 // Examples:
-//   Cmd("echo", "hello")
-//   Cmd("id:clean", "rm", "-rf", "target/")
-//   Cmd("GOOS=linux", "GOARCH=amd64", "go", "build", ".")
-//   Cmd("id:build", "GOOS=linux", "go", "build", "-tags=prod")
+//
+//	Cmd("echo", "hello")
+//	Cmd("id:clean", "rm", "-rf", "target/")
+//	Cmd("GOOS=linux", "GOARCH=amd64", "go", "build", ".")
+//	Cmd("id:build", "GOOS=linux", "go", "build", "-tags=prod")
 func Cmd(cmd string, args ...string) Command {
 	var id string
 	var env []string
@@ -383,12 +385,12 @@ func (p *Pool) executeJob(job *Job) {
 				job.result.ErrMessage = job.err.Error()
 				job.mu.Unlock()
 				p.recordJobError(job, job.err)
-				}
-				}
+			}
+		}
 
-				if afterErr == nil && !ignoreEmptyErr {
-				p.recordJobError(job, job.err)
-				}
+		if afterErr == nil && !ignoreEmptyErr {
+			p.recordJobError(job, job.err)
+		}
 
 		close(job.doneChan)
 		p.wg.Done()

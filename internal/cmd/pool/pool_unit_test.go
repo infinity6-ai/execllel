@@ -358,9 +358,9 @@ func TestUnitPool_Execute(t *testing.T) {
 	t.Run("Verbose flag outputs execution summary to stderr", func(t *testing.T) {
 		cmdStr := fmt.Sprintf("%s echo verbose", sampleBin)
 		check(t, testScenario{
-			args:          []string{"--cmd", cmdStr, "-v"},
-			stdinInput:    "val\n",
-			wantErrLines:  []string{"* * started", "* * completed"},
+			args:         []string{"--cmd", cmdStr, "-v"},
+			stdinInput:   "val\n",
+			wantErrLines: []string{"* * started", "* * completed"},
 		})
 	})
 

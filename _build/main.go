@@ -48,15 +48,20 @@ func main() {
 		shos.Rm.Cmd(r, "id:clean", "-rf", "bin", "target").MustWait()
 	}).WithDesc("Remove build artifacts and temporary files")
 
-	// 2. Tidy dependencies (runs after clean)
+	// 2. Format Go source files
+	fmtPipe := hub.PipeV("fmt", func(ctx context.Context, r *execllel.Runner) {
+		r.Cmd("id:fmt", "gofmt", "-s", "-w", ".").MustWait()
+	}).WithDesc("Format all Go source files with gofmt -s -w .")
+
+	// 3. Tidy dependencies (runs after clean)
 	tidy := hub.PipeV("tidy", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("id:tidy", "go", "mod", "tidy").MustWait()
 	}).DependsOn(clean).WithDesc("Run go mod tidy to clean module dependencies")
 
-	// Update alias for tidy
-	hub.Pipes("update", tidy).WithDesc("Update and clean dependencies (alias for tidy)")
+	// Update runs tidy and fmt together
+	hub.Pipes("update", tidy, fmtPipe).WithDesc("Update dependencies and format source files (tidy + fmt)")
 
-	// 3. Print project version (Go native function!)
+	// 4. Print project version (Go native function!)
 	hub.PipeV("version", func(ctx context.Context, r *execllel.Runner) {
 		fmt.Println(version.Version())
 	}).WithDesc("Print current project version")
@@ -69,21 +74,28 @@ func main() {
 	// Groups for organizing CLI subcommands
 	compileGroup := pipellel.NewGroup("compile", "Cross-compilation pipelines")
 
-	// 4. Test suite (unit tests, runs after tidy)
+	var testExtraArgs []string
+
+	// 5. Test suite (runs go vet and unit tests in parallel, runs after tidy)
 	test := hub.PipeV("test", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:test", "NO_COLOR=1", "go", "test", "-run", "^TestUnit.*$", "./...", "./_build/internal/...").MustWait()
-	}).DependsOn(tidy).WithDesc("Run unit test suite")
+		vetJob := r.Cmd("id:vet", "go", "vet", "./...", "./_build", "./_build/internal/...")
+		testCmd := append([]string{"go", "test", "-run", "^TestUnit.*$", "./...", "./_build/internal/..."}, testExtraArgs...)
+		testJob := r.Cmd("id:test", testCmd...)
+		vetJob.MustWait()
+		testJob.MustWait()
+	}).DependsOn(tidy).WithExtraArgs(&testExtraArgs).
+		WithDesc("Run go vet and unit test suite in parallel (extra args passed to go test after --)")
 
 	// Alias test-unit to test
 	hub.Pipes("test-unit", test).WithDesc("Run unit test suite (alias for test)")
 
-	// 5. Run linter (go vet, runs after tidy)
-	lint := hub.PipeV("lint", func(ctx context.Context, r *execllel.Runner) {
+	// 6. Run linter standalone (go vet, runs after tidy)
+	hub.PipeV("lint", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("id:lint", "go", "vet", "./...", "./_build", "./_build/internal/...").MustWait()
 	}).DependsOn(tidy).WithDesc("Run go vet static analysis")
 
-	// 6. Verify: runs unit tests and linter in parallel
-	verify := hub.Pipes("verify", test, lint).WithDesc("Run unit tests and linter in parallel")
+	// 7. Verify: runs test (which checks both vet and unit tests)
+	verify := hub.Pipes("verify", test).WithDesc("Run verification suite (go vet and unit tests in parallel)")
 
 	// 7. Build local binary (depends on verify)
 	build := hub.PipeV("build", func(ctx context.Context, r *execllel.Runner) {

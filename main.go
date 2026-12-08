@@ -9,7 +9,7 @@ import (
 )
 
 func main() {
-        ctx := context.Background()
-        rootCmd := cmdexecllel.Prepare(ctx)
-        cmdexecllel.Execute(ctx, rootCmd)
+	ctx := context.Background()
+	rootCmd := cmdexecllel.Prepare(ctx)
+	cmdexecllel.Execute(ctx, rootCmd)
 }

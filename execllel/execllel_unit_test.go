@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/execllel"
+	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/procpool"
 	"github.com/stretchr/testify/require"
 )
@@ -51,10 +51,10 @@ func sampleCmd(t *testing.T, args ...string) []string {
 
 func TestUnitExecllel_RunnerBasic(t *testing.T) {
 	type testScenario struct {
-		args        []string
-		wantExit    int
-		wantErr     bool
-		wantOutput  string
+		args       []string
+		wantExit   int
+		wantErr    bool
+		wantOutput string
 	}
 
 	check := func(t *testing.T, s testScenario) {
@@ -111,9 +111,9 @@ func TestUnitExecllel_RunnerBasic(t *testing.T) {
 
 func TestUnitExecllel_RunnerPrefixedOutput(t *testing.T) {
 	type testScenario struct {
-		cmd1Args   []string
-		cmd2Args   []string
-		wantLines  []string
+		cmd1Args  []string
+		cmd2Args  []string
+		wantLines []string
 	}
 
 	check := func(t *testing.T, s testScenario) {
@@ -847,8 +847,3 @@ func TestUnitRunner_Exec(t *testing.T) {
 		require.NoError(t, runner.Wait())
 	})
 }
-
-
-
-
-

@@ -292,7 +292,6 @@ func TestUnitExecpool_MustBatchHelpers(t *testing.T) {
 	})
 }
 
-
 func TestUnitExecllel_BeforeProcess(t *testing.T) {
 	type testScenario struct {
 		envKey string
@@ -1500,7 +1499,3 @@ func TestUnitJob_WaitResult(t *testing.T) {
 		require.NoError(t, pool.Wait())
 	})
 }
-
-
-
-

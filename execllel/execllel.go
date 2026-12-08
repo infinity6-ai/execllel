@@ -355,4 +355,3 @@ func Must2[T1, T2 any](v1 T1, v2 T2, err error) (T1, T2) {
 func MustVal[T any](val T, err error) T {
 	return must.Must1(val, err)
 }
-

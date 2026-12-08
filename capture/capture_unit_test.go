@@ -455,5 +455,3 @@ func TestUnitCapture_ShowCommands(t *testing.T) {
 		require.Contains(t, out, "my-task * * started: go build -o bin/app .\n")
 	})
 }
-
-

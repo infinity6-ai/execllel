@@ -87,12 +87,12 @@ func TestUnitNext(t *testing.T) {
 
 func TestUnitIncrementFile(t *testing.T) {
 	type testScenario struct {
-		name          string
+		name           string
 		initialContent string
-		wantErr       bool
-		errContains   string
-		wantVersion   string
-		wantContent   string
+		wantErr        bool
+		errContains    string
+		wantVersion    string
+		wantContent    string
 	}
 
 	check := func(t *testing.T, s testScenario) {

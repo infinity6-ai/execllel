@@ -412,5 +412,3 @@ func MustStopAll(jobs ...*Job) {
 func MustKillAll(jobs ...*Job) {
 	must.Must(KillAll(jobs...))
 }
-
-
