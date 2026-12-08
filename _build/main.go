@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
 
 	"github.com/infinity6-ai/execllel/_build/internal/dist"
 	"github.com/infinity6-ai/execllel/_build/internal/versioninc"
@@ -12,17 +11,13 @@ import (
 	"github.com/infinity6-ai/execllel/pipellel"
 	"github.com/infinity6-ai/execllel/pipellel/pipellelcmd"
 	"github.com/infinity6-ai/execllel/procs"
+	"github.com/infinity6-ai/execllel/shos"
 	"github.com/infinity6-ai/execllel/version"
 	"github.com/spf13/pflag"
 )
 
 // Virtual procs for Go-native tasks
 var (
-	cleanProc = procs.NewV("clean.llel", func() {
-		must.Must(os.RemoveAll("bin"))
-		must.Must(os.RemoveAll("target"))
-	})
-
 	versionIncProc = procs.NewV("version-inc.llel", func() {
 		nextVer := must.Must1(versioninc.IncrementFile("version/version.go"))
 		fmt.Println(nextVer)
@@ -50,7 +45,7 @@ func main() {
 
 	// 1. Clean build artifacts and temporary files
 	clean := hub.PipeV("clean", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:clean", cleanProc.Name()).MustWait()
+		shos.Rm.Cmd(r, "id:clean", "-rf", "bin", "target").MustWait()
 	}).WithDesc("Remove build artifacts and temporary files")
 
 	// 2. Tidy dependencies (runs after clean)
@@ -154,6 +149,36 @@ func main() {
 		WithFlags(func(flags *pflag.FlagSet) {
 			flags.BoolVarP(&notExists, "not", "n", false, "Fail if the release tag already exists (succeed if it does not)")
 		})
+
+	var releaseDropArgs []string
+	hub.PipeV("release-drop", func(ctx context.Context, r *execllel.Runner) {
+		var allTargetTags []string
+		seen := make(map[string]bool)
+		for _, ver := range releaseDropArgs {
+			if ver == "" {
+				continue
+			}
+			if !seen[ver] {
+				seen[ver] = true
+				allTargetTags = append(allTargetTags, ver)
+			}
+		}
+
+		if len(allTargetTags) == 0 {
+			return
+		}
+
+		// 1. Delete all matching tags locally in ONE command (ignoring errors if not found)
+		localArgs := append([]string{"tag", "-d"}, allTargetTags...)
+		r.Cmd("id:drop-local", append([]string{"git"}, localArgs...)...).WithIgnoreError().MustWait()
+
+		// 2. Delete all matching tags on remote origin in ONE command (ignoring errors if not found)
+		remoteArgs := append([]string{"push", "origin", "--delete"}, allTargetTags...)
+		r.Cmd("id:drop-remote", append([]string{"git"}, remoteArgs...)...).WithIgnoreError().MustWait()
+	}).WithArgs(&releaseDropArgs, pipellelcmd.MinimumNArgs(1)).
+		WithGroup(releaseGroup).
+		WithCmd("drop").
+		WithDesc("Delete release tags locally and on remote origin (requires <version>...)")
 
 	// Pre-flight check: validates clean git status, upstream tracking, and tag absence
 	releaseCheck := hub.PipeV("release-check", func(ctx context.Context, r *execllel.Runner) {
