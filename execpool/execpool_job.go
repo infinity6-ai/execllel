@@ -31,14 +31,26 @@ func (s JobStatus) String() string {
 
 // Command defines a single command to be executed.
 type Command struct {
-	ID      string        `json:"id,omitempty"`
-	Name    string        `json:"name,omitempty"`
-	Cmd     []string      `json:"cmd"`
-	Dir     string        `json:"dir,omitempty"`
-	Env     []string      `json:"env,omitempty"`
-	Stdout  io.Writer     `json:"-"`
-	Stderr  io.Writer     `json:"-"`
-	Timeout time.Duration `json:"timeout,omitempty"`
+	ID          string        `json:"id,omitempty"`
+	Name        string        `json:"name,omitempty"`
+	Cmd         []string      `json:"cmd"`
+	Dir         string        `json:"dir,omitempty"`
+	Env         []string      `json:"env,omitempty"`
+	Stdout      io.Writer     `json:"-"`
+	Stderr      io.Writer     `json:"-"`
+	Timeout     time.Duration `json:"timeout,omitempty"`
+	IgnoreError bool          `json:"ignore_error,omitempty"`
+}
+
+// WithIgnoreError sets whether execution errors from this command should be ignored.
+// If called without arguments, it defaults to true.
+func (c Command) WithIgnoreError(ignore ...bool) Command {
+	if len(ignore) == 0 {
+		c.IgnoreError = true
+	} else {
+		c.IgnoreError = ignore[0]
+	}
+	return c
 }
 
 // WithDir sets the working directory for the command.
@@ -114,11 +126,12 @@ type CommandResult struct {
 
 // Job represents a single command execution handle (Future/Promise).
 type Job struct {
-	id     string
-	cmd    Command
-	pool   *Pool
-	status JobStatus
-	mu     sync.RWMutex
+	id          string
+	cmd         Command
+	pool        *Pool
+	status      JobStatus
+	ignoreError bool
+	mu          sync.RWMutex
 
 	doneChan chan struct{}
 	result   *CommandResult
@@ -131,17 +144,39 @@ type Job struct {
 
 func newJob(id string, cmd Command, pool *Pool) *Job {
 	j := &Job{
-		id:       id,
-		cmd:      cmd,
-		pool:     pool,
-		status:   StatusPending,
-		doneChan: make(chan struct{}),
+		id:          id,
+		cmd:         cmd,
+		pool:        pool,
+		status:      StatusPending,
+		ignoreError: cmd.IgnoreError,
+		doneChan:    make(chan struct{}),
 	}
 	j.result = &CommandResult{
 		Command: &j.cmd,
 		Status:  StatusPending,
 	}
 	return j
+}
+
+// WithIgnoreError sets whether execution errors from this job should be ignored.
+// If called without arguments, it defaults to true.
+// When ignored, Wait() returns nil, MustWait() does not panic, and pool.Wait() ignores the failure.
+func (j *Job) WithIgnoreError(ignore ...bool) *Job {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if len(ignore) == 0 {
+		j.ignoreError = true
+	} else {
+		j.ignoreError = ignore[0]
+	}
+	return j
+}
+
+// IsIgnoreError returns whether error suppression is enabled for this job.
+func (j *Job) IsIgnoreError() bool {
+	j.mu.RLock()
+	defer j.mu.RUnlock()
+	return j.ignoreError
 }
 
 // ID returns the job's identifier.
@@ -166,7 +201,19 @@ func (j *Job) Result() (*CommandResult, error) {
 }
 
 // Wait blocks until the job finishes or is terminated, returning any error.
+// If WithIgnoreError was set, Wait returns nil even on failure.
 func (j *Job) Wait() error {
+	<-j.doneChan
+	j.mu.RLock()
+	defer j.mu.RUnlock()
+	if j.ignoreError {
+		return nil
+	}
+	return j.err
+}
+
+// Err blocks until the job finishes and returns the underlying error regardless of WithIgnoreError.
+func (j *Job) Err() error {
 	<-j.doneChan
 	j.mu.RLock()
 	defer j.mu.RUnlock()

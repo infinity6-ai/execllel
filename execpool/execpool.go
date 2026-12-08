@@ -257,6 +257,13 @@ func (p *Pool) recordError(err error) {
 	})
 }
 
+func (p *Pool) recordJobError(job *Job, err error) {
+	if err == nil || (job != nil && job.IsIgnoreError()) {
+		return
+	}
+	p.recordError(err)
+}
+
 func (p *Pool) cancelPendingJob(job *Job, status JobStatus, reason error) {
 	job.mu.Lock()
 	defer job.mu.Unlock()
@@ -336,12 +343,12 @@ func (p *Pool) executeJob(job *Job) {
 					}
 					job.result.ErrMessage = job.err.Error()
 					job.mu.Unlock()
-					p.recordError(job.err)
+					p.recordJobError(job, job.err)
 				}
 			}
 
 			if afterErr == nil && !ignoreBeforeErr {
-				p.recordError(job.err)
+				p.recordJobError(job, job.err)
 			}
 
 			close(job.doneChan)
@@ -371,13 +378,13 @@ func (p *Pool) executeJob(job *Job) {
 				}
 				job.result.ErrMessage = job.err.Error()
 				job.mu.Unlock()
-				p.recordError(job.err)
-			}
-		}
+				p.recordJobError(job, job.err)
+				}
+				}
 
-		if afterErr == nil && !ignoreEmptyErr {
-			p.recordError(job.err)
-		}
+				if afterErr == nil && !ignoreEmptyErr {
+				p.recordJobError(job, job.err)
+				}
 
 		close(job.doneChan)
 		p.wg.Done()
@@ -420,12 +427,12 @@ func (p *Pool) executeJob(job *Job) {
 					}
 					job.result.ErrMessage = job.err.Error()
 					job.mu.Unlock()
-					p.recordError(job.err)
+					p.recordJobError(job, job.err)
 				}
 			}
 
 			if afterErr == nil && !ignoreErr {
-				p.recordError(job.err)
+				p.recordJobError(job, job.err)
 			}
 
 			close(job.doneChan)
@@ -508,12 +515,12 @@ func (p *Pool) executeJob(job *Job) {
 				}
 				job.result.ErrMessage = job.err.Error()
 				job.mu.Unlock()
-				p.recordError(job.err)
+				p.recordJobError(job, job.err)
 			}
 		}
 
 		if afterErr == nil && !ignoreStartErr {
-			p.recordError(job.err)
+			p.recordJobError(job, job.err)
 		}
 
 		close(job.doneChan)
@@ -591,12 +598,12 @@ func (p *Pool) executeJob(job *Job) {
 			job.result.ErrMessage = job.err.Error()
 			job.mu.Unlock()
 
-			p.recordError(job.err)
+			p.recordJobError(job, job.err)
 		}
 	}
 
 	if job.err != nil && !ignoreProcessErr && afterErr == nil {
-		p.recordError(job.err)
+		p.recordJobError(job, job.err)
 	}
 
 	close(job.doneChan)

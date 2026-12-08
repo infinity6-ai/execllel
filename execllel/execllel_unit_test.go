@@ -738,6 +738,28 @@ func TestUnitExecllel_RunOne(t *testing.T) {
 	})
 }
 
+func TestUnitRunner_WithIgnoreError(t *testing.T) {
+	t.Run("Runner Cmd with WithIgnoreError allows MustWait on failed command", func(t *testing.T) {
+		runner := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = runner.Close() }()
+
+		args := sampleCmd(t, "exit", "42")
+		job := runner.Cmd(args[0], args[1:]...).WithIgnoreError()
+
+		var res *execpool.CommandResult
+		require.NotPanics(t, func() {
+			res = job.MustWait()
+		})
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusFailed, res.Status)
+		require.NotNil(t, res.ExitCode)
+		require.Equal(t, 42, *res.ExitCode)
+
+		// runner.Wait should also succeed
+		require.NoError(t, runner.Wait())
+	})
+}
+
 
 
 

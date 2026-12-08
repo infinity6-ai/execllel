@@ -1337,6 +1337,60 @@ func TestUnitCommand_WithBuilders(t *testing.T) {
 		cmd := execpool.Cmd("ls").WithId("alias-id")
 		require.Equal(t, "alias-id", cmd.ID)
 	})
+
+	t.Run("WithIgnoreError sets IgnoreError on Command", func(t *testing.T) {
+		cmd1 := execpool.Cmd("ls").WithIgnoreError()
+		require.True(t, cmd1.IgnoreError)
+
+		cmd2 := execpool.Cmd("ls").WithIgnoreError(true)
+		require.True(t, cmd2.IgnoreError)
+
+		cmd3 := cmd2.WithIgnoreError(false)
+		require.False(t, cmd3.IgnoreError)
+	})
+}
+
+func TestUnitJob_WithIgnoreError(t *testing.T) {
+	t.Run("WithIgnoreError suppresses error on failing job and pool", func(t *testing.T) {
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		args := sampleCmd(t, "exit", "1")
+		job := pool.Cmd(args[0], args[1:]...).WithIgnoreError()
+		require.True(t, job.IsIgnoreError())
+
+		// MustWait should NOT panic
+		var res *execpool.CommandResult
+		require.NotPanics(t, func() {
+			res = job.MustWait()
+		})
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusFailed, res.Status)
+		require.NotNil(t, res.ExitCode)
+		require.Equal(t, 1, *res.ExitCode)
+
+		// Wait should return nil
+		require.NoError(t, job.Wait())
+
+		// Err should still return the underlying error
+		require.Error(t, job.Err())
+
+		// pool.Wait should succeed without error
+		require.NoError(t, pool.Wait())
+	})
+
+	t.Run("Command WithIgnoreError propagates to Job", func(t *testing.T) {
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		args := sampleCmd(t, "exit", "2")
+		cmd := execpool.Cmd(args[0], args[1:]...).WithIgnoreError()
+		job := pool.Push(cmd)
+		require.True(t, job.IsIgnoreError())
+
+		require.NoError(t, job.Wait())
+		require.NoError(t, pool.Wait())
+	})
 }
 
 
