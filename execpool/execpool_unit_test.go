@@ -1466,6 +1466,41 @@ func TestUnitJob_WithIgnoreError(t *testing.T) {
 	})
 }
 
+func TestUnitJob_WaitResult(t *testing.T) {
+	t.Run("WaitResult returns success result and nil error", func(t *testing.T) {
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		args := sampleCmd(t, "echo", "wait-result-success")
+		res, err := pool.Cmd(args[0], args[1:]...).WaitResult()
+
+		require.NoError(t, err)
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusCompleted, res.Status)
+		require.NotNil(t, res.ExitCode)
+		require.Equal(t, 0, *res.ExitCode)
+
+		require.NoError(t, pool.Wait())
+	})
+
+	t.Run("WaitResult returns error and result on failure without failing pool", func(t *testing.T) {
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		args := sampleCmd(t, "exit", "42")
+		res, err := pool.Cmd(args[0], args[1:]...).WaitResult()
+
+		require.Error(t, err)
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusFailed, res.Status)
+		require.NotNil(t, res.ExitCode)
+		require.Equal(t, 42, *res.ExitCode)
+
+		// pool.Wait must succeed because WaitResult automatically marks the job as ignored
+		require.NoError(t, pool.Wait())
+	})
+}
+
 
 
 

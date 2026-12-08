@@ -77,12 +77,13 @@ type Pool struct {
 	procPool *procpool.Pool
 	wg       sync.WaitGroup
 
-	stopped   bool
-	killed    bool
-	closed    bool
-	closeOnce sync.Once
-	errOnce   sync.Once
-	firstErr  error
+	stopped     bool
+	killed      bool
+	closed      bool
+	closeOnce   sync.Once
+	errOnce     sync.Once
+	firstErrJob *Job
+	firstErr    error
 }
 
 // Execllel is a type alias for Pool to support backwards compatibility.
@@ -261,7 +262,10 @@ func (p *Pool) recordJobError(job *Job, err error) {
 	if err == nil || (job != nil && job.IsIgnoreError()) {
 		return
 	}
-	p.recordError(err)
+	p.errOnce.Do(func() {
+		p.firstErrJob = job
+		p.firstErr = err
+	})
 }
 
 func (p *Pool) cancelPendingJob(job *Job, status JobStatus, reason error) {
@@ -698,6 +702,10 @@ func (p *Pool) Wait() error {
 	p.wg.Wait()
 	p.mu.RLock()
 	defer p.mu.RUnlock()
+
+	if p.firstErrJob != nil && p.firstErrJob.IsIgnoreError() {
+		return nil
+	}
 	return p.firstErr
 }
 

@@ -795,6 +795,46 @@ func TestUnitRunner_WithMustFail(t *testing.T) {
 	})
 }
 
+func TestUnitRunner_Exec(t *testing.T) {
+	t.Run("Exec executes command and returns success", func(t *testing.T) {
+		runner := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = runner.Close() }()
+
+		args := sampleCmd(t, "echo", "exec-success")
+		res, err := runner.Exec(args[0], args[1:]...)
+
+		require.NoError(t, err)
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusCompleted, res.Status)
+		require.NotNil(t, res.ExitCode)
+		require.Equal(t, 0, *res.ExitCode)
+
+		require.NoError(t, runner.Wait())
+	})
+
+	t.Run("Exec returns error and allows branching to recovery command", func(t *testing.T) {
+		runner := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = runner.Close() }()
+
+		args := sampleCmd(t, "exit", "42")
+		res, err := runner.Exec(args[0], args[1:]...)
+
+		require.Error(t, err)
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusFailed, res.Status)
+		require.NotNil(t, res.ExitCode)
+		require.Equal(t, 42, *res.ExitCode)
+
+		// Branch to recovery command:
+		recArgs := sampleCmd(t, "echo", "recovered")
+		recRes := runner.Cmd(recArgs[0], recArgs[1:]...).MustWait()
+		require.Equal(t, execpool.StatusCompleted, recRes.Status)
+
+		// Entire runner must complete cleanly without error
+		require.NoError(t, runner.Wait())
+	})
+}
+
 
 
 

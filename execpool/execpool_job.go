@@ -266,6 +266,18 @@ func (j *Job) MustWait() *CommandResult {
 	return res
 }
 
+// WaitResult blocks until the job finishes, marks it as non-fatal (so pool.Wait() and runner.Wait()
+// will not fail), and returns both (*CommandResult, error).
+// This enables clean branching logic where failures are inspected and handled in user code.
+func (j *Job) WaitResult() (*CommandResult, error) {
+	j.WithIgnoreError()
+	<-j.doneChan
+	j.mu.RLock()
+	defer j.mu.RUnlock()
+	res := *j.result
+	return &res, j.err
+}
+
 // Stop gracefully terminates the job (sending SIGTERM to its process group).
 func (j *Job) Stop() error {
 	j.mu.Lock()

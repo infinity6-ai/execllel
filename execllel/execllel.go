@@ -172,6 +172,13 @@ func (r *Runner) Cmd(cmd string, args ...string) *execpool.Job {
 	return r.pool.Cmd(cmd, args...)
 }
 
+// Exec runs a command and blocks until it finishes, returning (*CommandResult, error).
+// The command is automatically marked as non-fatal so runner.Wait() will not fail,
+// enabling clean branching logic based on the returned error or exit code.
+func (r *Runner) Exec(cmd string, args ...string) (*execpool.CommandResult, error) {
+	return r.Cmd(cmd, args...).WaitResult()
+}
+
 // Command creates an unsubmitted execpool.Command with smart ID and env var parsing,
 // which can be customized with WithDir, WithEnv, WithTimeout, etc. before submitting via Push.
 func (r *Runner) Command(cmd string, args ...string) execpool.Command {
