@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/infinity6-ai/execllel/internal/must"
+	"github.com/infinity6-ai/execllel/must"
 )
 
 // JobStatus describes the current lifecycle state of a job.

@@ -8,7 +8,7 @@ import (
 
 	"github.com/infinity6-ai/execllel/capture"
 	"github.com/infinity6-ai/execllel/execpool"
-	"github.com/infinity6-ai/execllel/internal/must"
+	"github.com/infinity6-ai/execllel/must"
 )
 
 // Options configures the high-level Runner.

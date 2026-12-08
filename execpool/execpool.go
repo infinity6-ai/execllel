@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/infinity6-ai/execllel/internal/must"
+	"github.com/infinity6-ai/execllel/must"
 )
 
 // EnvProc is the environment variable used by execllel to trigger virtual proc execution.

@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/infinity6-ai/execllel/execllel"
-	"github.com/infinity6-ai/execllel/internal/must"
+	"github.com/infinity6-ai/execllel/must"
 	"github.com/infinity6-ai/execllel/pipellel"
 	"github.com/infinity6-ai/execllel/pipellel/pipellelcmd"
 )

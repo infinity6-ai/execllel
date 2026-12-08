@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/infinity6-ai/execllel/internal/must"
+	"github.com/infinity6-ai/execllel/must"
 	"github.com/stretchr/testify/require"
 )
 

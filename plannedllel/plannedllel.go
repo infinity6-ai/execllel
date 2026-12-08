@@ -7,7 +7,7 @@ import (
 	"sync"
 
 	"github.com/infinity6-ai/execllel/execpool"
-	"github.com/infinity6-ai/execllel/internal/must"
+	"github.com/infinity6-ai/execllel/must"
 )
 
 // ErrSkip can be returned by BeforeProcess to cleanly skip command execution without treating it as an error.
