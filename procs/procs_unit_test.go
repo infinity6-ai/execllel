@@ -209,7 +209,7 @@ func TestUnitProc_Methods(t *testing.T) {
 		p := reg.New(s.pName, s.pFunc)
 
 		require.Equal(t, s.pName, p.Name)
-		require.NotNil(t, p.Main())
+		require.NotNil(t, p.Main)
 
 		// Test Command()
 		cmd := p.Command(s.args...)
@@ -608,10 +608,10 @@ func TestUnitProc_NewV(t *testing.T) {
 	})
 }
 
-func TestUnitProcs_RegisterDef(t *testing.T) {
-	t.Run("Register Def with Run and Aliases", func(t *testing.T) {
+func TestUnitProcs_Register(t *testing.T) {
+	t.Run("Register Proc with Run and Aliases", func(t *testing.T) {
 		reg := procs.NewRegistry()
-		p := reg.RegisterDef(procs.Def{
+		p := reg.Register(&procs.Proc{
 			Name:    "llels/test/echo.llel",
 			Aliases: []string{"echo.llel"},
 			Run: func(args ...string) error {
@@ -632,8 +632,8 @@ func TestUnitProcs_RegisterDef(t *testing.T) {
 		require.True(t, ok2)
 		require.Equal(t, "echo.llel", p2.Name)
 
-		// Test direct in-process Run
-		require.NoError(t, p.Run("hello", "world"))
+		// Test direct in-process Exec
+		require.NoError(t, p.Exec("hello", "world"))
 
 		// Test Command builder
 		cmd := p.Command("id:my-id", "arg1")

@@ -12,7 +12,7 @@ import (
 var (
 	// TagExists checks whether a Git release tag exists locally or on remote origin.
 	// Supports --not to invert the check (succeeds if tag does NOT exist).
-	TagExists = procs.Register(procs.Def{
+	TagExists = procs.Register(&procs.Proc{
 		Name:    "llels/git/tag-exists.llel",
 		Aliases: []string{"shs/shgit/tag-exists.llel", "shgit/tag-exists.llel", "tag-exists.llel"},
 		Run: func(args ...string) error {

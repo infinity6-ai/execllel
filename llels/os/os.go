@@ -13,7 +13,7 @@ import (
 
 var (
 	// Rm removes files or directories recursively (like rm -rf).
-	Rm = procs.Register(procs.Def{
+	Rm = procs.Register(&procs.Proc{
 		Name:    "llels/os/rm.llel",
 		Aliases: []string{"shs/shos/rm.llel", "shos/rm.llel", "rm.llel"},
 		Run: func(args ...string) error {
@@ -57,7 +57,7 @@ var (
 	})
 
 	// Mkdir creates directories with parent hierarchy (like mkdir -p).
-	Mkdir = procs.Register(procs.Def{
+	Mkdir = procs.Register(&procs.Proc{
 		Name:    "llels/os/mkdir.llel",
 		Aliases: []string{"shs/shos/mkdir.llel", "shos/mkdir.llel", "mkdir.llel"},
 		Run: func(args ...string) error {
@@ -92,7 +92,7 @@ var (
 	})
 
 	// Touch creates empty files or updates existing timestamps (like touch).
-	Touch = procs.Register(procs.Def{
+	Touch = procs.Register(&procs.Proc{
 		Name:    "llels/os/touch.llel",
 		Aliases: []string{"shs/shos/touch.llel", "shos/touch.llel", "touch.llel"},
 		Run: func(args ...string) error {
@@ -124,14 +124,14 @@ var (
 	})
 
 	// Cp copies files or directories recursively (like cp -r).
-	Cp = procs.Register(procs.Def{
+	Cp = procs.Register(&procs.Proc{
 		Name:    "llels/os/cp.llel",
 		Aliases: []string{"shs/shos/cp.llel", "shos/cp.llel", "cp.llel"},
 		Run:     runCp,
 	})
 
 	// Mv moves or renames files or directories (like mv).
-	Mv = procs.Register(procs.Def{
+	Mv = procs.Register(&procs.Proc{
 		Name:    "llels/os/mv.llel",
 		Aliases: []string{"shs/shos/mv.llel", "shos/mv.llel", "mv.llel"},
 		Run:     runMv,
