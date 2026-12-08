@@ -569,6 +569,14 @@ func (p *Pool) executeJob(job *Job) {
 		if job.result.Signal == "" {
 			job.result.Signal = "killed"
 		}
+	} else if job.mustFail {
+		if exitCode == 0 && waitErr == nil {
+			status = StatusFailed
+			finalErr = fmt.Errorf("command %s was expected to fail, but succeeded with exit code 0", job.id)
+		} else if exitCode != 0 {
+			status = StatusCompleted
+			finalErr = nil
+		}
 	}
 
 	job.status = status

@@ -760,6 +760,41 @@ func TestUnitRunner_WithIgnoreError(t *testing.T) {
 	})
 }
 
+func TestUnitRunner_WithMustFail(t *testing.T) {
+	t.Run("Runner Cmd with WithMustFail succeeds on failing command", func(t *testing.T) {
+		runner := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = runner.Close() }()
+
+		args := sampleCmd(t, "exit", "1")
+		job := runner.Cmd(args[0], args[1:]...).WithMustFail()
+
+		var res *execpool.CommandResult
+		require.NotPanics(t, func() {
+			res = job.MustWait()
+		})
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusCompleted, res.Status)
+		require.NotNil(t, res.ExitCode)
+		require.Equal(t, 1, *res.ExitCode)
+
+		require.NoError(t, runner.Wait())
+	})
+
+	t.Run("Runner Cmd with WithMustFail fails on successful command", func(t *testing.T) {
+		runner := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = runner.Close() }()
+
+		args := sampleCmd(t, "echo", "should-fail")
+		job := runner.Cmd(args[0], args[1:]...).WithMustFail()
+
+		require.Panics(t, func() {
+			job.MustWait()
+		})
+
+		require.Error(t, runner.Wait())
+	})
+}
+
 
 
 

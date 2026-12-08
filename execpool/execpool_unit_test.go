@@ -1348,6 +1348,79 @@ func TestUnitCommand_WithBuilders(t *testing.T) {
 		cmd3 := cmd2.WithIgnoreError(false)
 		require.False(t, cmd3.IgnoreError)
 	})
+
+	t.Run("WithMustFail sets MustFail on Command", func(t *testing.T) {
+		cmd1 := execpool.Cmd("ls").WithMustFail()
+		require.True(t, cmd1.MustFail)
+
+		cmd2 := execpool.Cmd("ls").WithMustFail(true)
+		require.True(t, cmd2.MustFail)
+
+		cmd3 := cmd2.WithMustFail(false)
+		require.False(t, cmd3.MustFail)
+	})
+}
+
+func TestUnitJob_WithMustFail(t *testing.T) {
+	t.Run("WithMustFail succeeds when command exits with non-zero code", func(t *testing.T) {
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		args := sampleCmd(t, "exit", "1")
+		job := pool.Cmd(args[0], args[1:]...).WithMustFail()
+		require.True(t, job.IsMustFail())
+
+		var res *execpool.CommandResult
+		require.NotPanics(t, func() {
+			res = job.MustWait()
+		})
+		require.NotNil(t, res)
+		require.Equal(t, execpool.StatusCompleted, res.Status)
+		require.NotNil(t, res.ExitCode)
+		require.Equal(t, 1, *res.ExitCode)
+
+		// Wait should succeed
+		require.NoError(t, job.Wait())
+
+		// pool.Wait should succeed without error
+		require.NoError(t, pool.Wait())
+	})
+
+	t.Run("WithMustFail fails when command exits with 0", func(t *testing.T) {
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		args := sampleCmd(t, "echo", "should-fail")
+		job := pool.Cmd(args[0], args[1:]...).WithMustFail()
+
+		require.Panics(t, func() {
+			job.MustWait()
+		})
+
+		err := job.Wait()
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "was expected to fail, but succeeded with exit code 0")
+
+		res, _ := job.Result()
+		require.Equal(t, execpool.StatusFailed, res.Status)
+		require.NotNil(t, res.ExitCode)
+		require.Equal(t, 0, *res.ExitCode)
+
+		require.Error(t, pool.Wait())
+	})
+
+	t.Run("Command WithMustFail propagates to Job through Push", func(t *testing.T) {
+		pool := execpool.New(t.Context(), execpool.Options{})
+		defer func() { _ = pool.Close() }()
+
+		args := sampleCmd(t, "exit", "3")
+		cmd := execpool.Cmd(args[0], args[1:]...).WithMustFail()
+		job := pool.Push(cmd)
+		require.True(t, job.IsMustFail())
+
+		require.NoError(t, job.Wait())
+		require.NoError(t, pool.Wait())
+	})
 }
 
 func TestUnitJob_WithIgnoreError(t *testing.T) {

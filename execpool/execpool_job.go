@@ -40,6 +40,19 @@ type Command struct {
 	Stderr      io.Writer     `json:"-"`
 	Timeout     time.Duration `json:"timeout,omitempty"`
 	IgnoreError bool          `json:"ignore_error,omitempty"`
+	MustFail    bool          `json:"must_fail,omitempty"`
+}
+
+// WithMustFail inverts success criteria: the command is expected to fail with a non-zero exit code.
+// If the command exits with 0, it is treated as a failure.
+// If called without arguments, it defaults to true.
+func (c Command) WithMustFail(mustFail ...bool) Command {
+	if len(mustFail) == 0 {
+		c.MustFail = true
+	} else {
+		c.MustFail = mustFail[0]
+	}
+	return c
 }
 
 // WithIgnoreError sets whether execution errors from this command should be ignored.
@@ -131,6 +144,7 @@ type Job struct {
 	pool        *Pool
 	status      JobStatus
 	ignoreError bool
+	mustFail    bool
 	mu          sync.RWMutex
 
 	doneChan chan struct{}
@@ -149,6 +163,7 @@ func newJob(id string, cmd Command, pool *Pool) *Job {
 		pool:        pool,
 		status:      StatusPending,
 		ignoreError: cmd.IgnoreError,
+		mustFail:    cmd.MustFail,
 		doneChan:    make(chan struct{}),
 	}
 	j.result = &CommandResult{
@@ -156,6 +171,28 @@ func newJob(id string, cmd Command, pool *Pool) *Job {
 		Status:  StatusPending,
 	}
 	return j
+}
+
+// WithMustFail inverts success criteria: the command is expected to fail with a non-zero exit code.
+// If the command exits with 0, Wait() returns an error and MustWait() panics.
+// If the command exits with non-zero, it is treated as a success (Wait() returns nil).
+// If called without arguments, it defaults to true.
+func (j *Job) WithMustFail(mustFail ...bool) *Job {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if len(mustFail) == 0 {
+		j.mustFail = true
+	} else {
+		j.mustFail = mustFail[0]
+	}
+	return j
+}
+
+// IsMustFail returns whether this job is expected to fail with a non-zero exit code.
+func (j *Job) IsMustFail() bool {
+	j.mu.RLock()
+	defer j.mu.RUnlock()
+	return j.mustFail
 }
 
 // WithIgnoreError sets whether execution errors from this job should be ignored.
