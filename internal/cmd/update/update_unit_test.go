@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/infinity6-ai/execllel/internal/cmd/update"
+	"github.com/infinity6-ai/execllel/version"
 	"github.com/stretchr/testify/require"
 )
 
@@ -218,9 +219,10 @@ func TestUnitUpdateCommand_CLI(t *testing.T) {
 	})
 
 	t.Run("Check command reports when up to date", func(t *testing.T) {
+		currentVer := version.Version()
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("v0.0.4\n"))
+			_, _ = w.Write([]byte(currentVer + "\n"))
 		}))
 		defer server.Close()
 
@@ -235,6 +237,7 @@ func TestUnitUpdateCommand_CLI(t *testing.T) {
 	})
 
 	t.Run("Check command reports when update is available", func(t *testing.T) {
+		currentVer := version.Version()
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte("v9.9.9\n"))
@@ -248,7 +251,7 @@ func TestUnitUpdateCommand_CLI(t *testing.T) {
 		cmd.SetOut(&out)
 
 		require.NoError(t, cmd.Execute())
-		require.Contains(t, out.String(), "update available: v0.0.4 -> v9.9.9")
+		require.Contains(t, out.String(), fmt.Sprintf("update available: %s -> v9.9.9", currentVer))
 		require.Contains(t, out.String(), "execllel update do")
 	})
 
@@ -257,7 +260,7 @@ func TestUnitUpdateCommand_CLI(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			requestedPath = r.URL.Path
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("v0.0.5-edge\n"))
+			_, _ = w.Write([]byte("v9.9.9-edge\n"))
 		}))
 		defer server.Close()
 
@@ -274,9 +277,10 @@ func TestUnitUpdateCommand_CLI(t *testing.T) {
 	})
 
 	t.Run("Do command already up to date exits cleanly without downloading", func(t *testing.T) {
+		currentVer := version.Version()
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("v0.0.4\n"))
+			_, _ = w.Write([]byte(currentVer + "\n"))
 		}))
 		defer server.Close()
 
