@@ -3,8 +3,9 @@ package shsgit
 import (
 	"fmt"
 	"os"
+	"os/exec"
+	"strings"
 
-	"github.com/infinity6-ai/execllel/internal/executil"
 	"github.com/infinity6-ai/execllel/procs"
 	"github.com/spf13/pflag"
 )
@@ -26,14 +27,20 @@ var (
 				targetDir = fs.Arg(0)
 			}
 
-			out, err := executil.Output(targetDir, "git", "status", "--porcelain")
-			if err != nil {
-				return fmt.Errorf("shs/git/porcelain-check: %w", err)
+			cmd := exec.Command("git", "status", "--porcelain")
+			if targetDir != "" {
+				cmd.Dir = targetDir
 			}
 
-			if out != "" {
-				fmt.Fprintf(os.Stderr, "error: uncommitted changes in working directory:\n%s\n", out)
-				return fmt.Errorf("uncommitted changes in working directory:\n%s", out)
+			out, err := cmd.Output()
+			if err != nil {
+				return fmt.Errorf("shs/git/porcelain-check: failed to run git status: %w", err)
+			}
+
+			trimmed := strings.TrimSpace(string(out))
+			if trimmed != "" {
+				fmt.Fprintf(os.Stderr, "error: uncommitted changes in working directory:\n%s\n", trimmed)
+				return fmt.Errorf("uncommitted changes in working directory:\n%s", trimmed)
 			}
 
 			fmt.Println("working tree is clean")
