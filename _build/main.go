@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/infinity6-ai/execllel/_build/internal/dist"
+	"github.com/infinity6-ai/execllel/_build/internal/ghpages"
 	"github.com/infinity6-ai/execllel/_build/internal/versioninc"
 	"github.com/infinity6-ai/execllel/execllel"
 	"github.com/infinity6-ai/execllel/must"
@@ -35,6 +36,24 @@ var (
 		}
 		return nil
 	})
+
+	ghpagesProc = procs.New("ghpages.llel", must.Catch(func() {
+		fs := pflag.NewFlagSet("ghpages", pflag.ContinueOnError)
+		pushLatest := fs.BoolP("push-latest", "l", false, "Publish to latest release channel as well as edge")
+		must.Must(fs.Parse(os.Args[1:]))
+
+		channels := []string{"edge"}
+		if *pushLatest {
+			channels = append(channels, "latest")
+		}
+
+		must.Must(ghpages.Publish(ghpages.Options{
+			DistDir:  "target/dist",
+			Version:  version.Version(),
+			Channels: channels,
+			DryRun:   os.Getenv("EXECLLEL_PUSH_DRY_RUN") == "1",
+		}))
+	}))
 )
 
 func main() {
@@ -202,11 +221,11 @@ func main() {
 	var pushLatest bool
 
 	hub.PipeV("release-push", func(ctx context.Context, r *execllel.Runner) {
-		cmdArgs := []string{"id:release-push", "bash", "_build/internal/cmds.sh", "release_push"}
+		args := []string{"id:release-push"}
 		if pushLatest {
-			cmdArgs = append(cmdArgs, "--push-latest")
+			args = append(args, "--push-latest")
 		}
-		r.Cmd(cmdArgs[0], cmdArgs[1:]...).MustWait()
+		ghpagesProc.Cmd(r, args...).MustWait()
 	}).DependsOn(distPipe).WithGroup(releaseGroup).WithCmd("push").
 		WithDesc("Publish distribution artifacts to orphaned gh-pages branch (edge by default)").
 		WithFlags(func(flags *pflag.FlagSet) {
@@ -239,7 +258,7 @@ func main() {
 
 	// Full release lifecycle: check -> verify -> compile -> dist -> tag -> push (edge + latest)
 	hub.PipeV("release-do", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:release-push", "bash", "_build/internal/cmds.sh", "release_push", "--push-latest").MustWait()
+		ghpagesProc.Cmd(r, "id:release-push", "--push-latest").MustWait()
 	}).DependsOn(releaseTag).WithGroup(releaseGroup).WithCmd("do").
 		WithDesc("Full release lifecycle (check -> verify -> compile -> dist -> tag -> push latest)")
 

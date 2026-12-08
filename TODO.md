@@ -40,28 +40,15 @@ Per `GEMINI.md`:
 - [x] Replace `bash _build/internal/cmds.sh release_tag` in `release-tag` pipe in `_build/main.go`.
 
 ### 4. Migrate `release-push` (GitHub Pages Publisher) to Go
-- [ ] Create `_build/internal/ghpages/` following the modular <100 LOC rule:
-  - `ghpages.go`:
-    - Publisher options struct (`DistDir`, `RemoteURL`, `Channels`, `Version`, `DryRun`).
-    - Main entry point `Publish(opts Options) error`.
-    - Validation that `target/dist` exists and contains release artifacts.
-  - `ghpages_git.go`:
-    - Workspace isolation via `os.MkdirTemp`.
-    - Git initialization and origin remote configuration.
-    - User/email identity configuration: read current git config or fall back to `execllel-release` / `release@execllel.local` so `git commit-tree` succeeds in headless/CI environments.
-    - Fetch existing `gh-pages` branch (`git fetch --depth 1 origin gh-pages:refs/heads/gh-pages`) to preserve existing channels (e.g. keeping `release/latest/` when publishing `release/edge/`), falling back to orphan branch creation on first run.
-    - Single orphaned commit creation with zero parents: `git write-tree` + `git commit-tree` + `git update-ref refs/heads/gh-pages`.
-    - Force-push to `origin gh-pages:refs/heads/gh-pages` (respecting `EXECLLEL_PUSH_DRY_RUN`).
-  - `ghpages_html.go`:
-    - Directory indexing and file copying (`target/dist/*` into `release/<channel>/`).
-    - Generation of `release/<channel>/version.txt` and root/channel `index.html`.
-    - Pure Go human-readable file size formatter (`os.FileInfo.Size()` -> B, KB, MB) eliminating shell dependencies (`ls`, `awk`).
-    - Copy `install.sh` to root and ensure `.nojekyll` exists.
-  - `ghpages_unit_test.go`:
-    - Unit tests covering HTML generation, channel isolation, size formatting, and directory structure.
-- [ ] Integrate into `_build/main.go`:
-  - Create a virtual proc or direct invocation for `ghpages.Publish`.
-  - Replace `bash _build/internal/cmds.sh release_push` in `release-push` and `release-do` pipes.
+- [x] Create `_build/internal/ghpages/` following the modular <100 LOC rule:
+  - `ghpages.go`: Publisher options and entry point `Publish(opts Options) error`.
+  - `ghpages_git.go`: Git repository setup, orphan checkout, zero-parent commit, and force-push.
+  - `ghpages_html.go`: Pure Go HTML generation and human-readable file size formatter.
+  - `ghpages_channel.go`: Release channel directory preparation, asset copying, version.txt, and .nojekyll.
+  - `ghpages_unit_test.go`: Automated tests for file size formatting, HTML generation, and dry-run publishing.
+- [x] Integrate into `_build/main.go`:
+  - Created `ghpagesProc` (`ghpages.llel`) with pflag.
+  - Replaced `bash _build/internal/cmds.sh release_push` in `release-push` and `release-do` pipes.
 
 ### 5. Remove `_build/internal/cmds.sh` & Documentation Cleanup
 - [ ] Delete `_build/internal/cmds.sh`.
