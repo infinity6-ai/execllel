@@ -1,27 +1,93 @@
 # execllel
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/infinity6-ai/execllel.svg)](https://pkg.go.dev/github.com/infinity6-ai/execllel)
+[![Release](https://img.shields.io/github/v/release/infinity6-ai/execllel?include_prereleases&style=flat-square)](https://infinity6-ai.github.io/execllel/)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat-square)](LICENSE.md)
 
-`execllel` is a lightweight, high-performance Go library and CLI tool for orchestrating parallel and DAG-dependent process execution with real-time streaming, process group signal handling, and execution planning.
+`execllel` is a lightweight, high-performance Go library and CLI tool for orchestrating parallel and DAG-dependent process execution with real-time streaming, process group signal handling, task planning, and built-in self-updating.
+
+---
 
 ## Features
 
-- **Parallel Process Pool (`execllel`):** Execute concurrent processes with bounded worker pools, timeout enforcement, process group isolation (SIGTERM/SIGKILL), and streaming standard I/O.
-- **Declarative DAG Execution (`plannedllel`):** Define multi-step pipelines as directed acyclic graphs with dependency resolution, automatic chaining, cycle detection, cascading skip rules, and fast-fail semantics.
-- **CLI Utilities:**
-  - `execllel run <plan.json | ->`: Execute structured pipeline execution plans.
-  - `execllel pool <inputs.txt | -> -- <cmd ...>`: Execute commands over input items in parallel (similar to GNU parallel / xargs -P).
-  - `execllel version`: Print current component version (`v0.0.1`).
+- **Parallel Process Pool (`execllel`)**: Execute concurrent processes with bounded worker pools, timeout enforcement, process group isolation (SIGTERM/SIGKILL), and color-coded streaming standard I/O.
+- **Declarative DAG Execution (`plannedllel`)**: Define multi-step pipelines as directed acyclic graphs with dependency resolution, automatic chaining, cycle detection, cascading skip rules, and fast-fail semantics.
+- **Embedded Task Runner (`pipellel`)**: Build self-contained Go-native build tools with typed DAGs, concurrency limits, and automatic Cobra CLI subcommand generation.
+- **CGO-Free & Static Binaries**: Precompiled, zero-dependency static executables for Linux (amd64/arm64), macOS (Apple Silicon/Intel), and Windows.
+- **Built-in Self-Update**: One-command in-place atomic updates (`execllel update do`) via GitHub Pages without GitHub API rate limits or external dependencies.
+
+---
 
 ## Installation
+
+### Shell Script (Recommended)
+
+Install the latest stable release to `/usr/local/bin` (or `~/.local/bin`):
+
+```bash
+curl -sSL https://infinity6-ai.github.io/execllel/install.sh | bash
+```
+
+To install the bleeding-edge build from the `edge` channel:
+
+```bash
+curl -sSL https://infinity6-ai.github.io/execllel/install.sh | CHANNEL=edge bash
+```
+
+Custom installation directory:
+
+```bash
+curl -sSL https://infinity6-ai.github.io/execllel/install.sh | BIN_DIR=$HOME/bin bash
+```
+
+### Precompiled Binaries
+
+Download standalone `.tar.gz` archives, Base64 payloads, or SHA-256 checksums directly from GitHub Pages:
+
+| Platform | Architecture | Channel: `latest` | Channel: `edge` |
+|---|---|---|---|
+| **Linux** | `amd64` | [Download](https://infinity6-ai.github.io/execllel/release/latest/execllel-linux-amd64.tar.gz) | [Download](https://infinity6-ai.github.io/execllel/release/edge/execllel-linux-amd64.tar.gz) |
+| **Linux** | `arm64` | [Download](https://infinity6-ai.github.io/execllel/release/latest/execllel-linux-arm64.tar.gz) | [Download](https://infinity6-ai.github.io/execllel/release/edge/execllel-linux-arm64.tar.gz) |
+| **macOS** | Apple Silicon (`arm64`) | [Download](https://infinity6-ai.github.io/execllel/release/latest/execllel-darwin-arm64.tar.gz) | [Download](https://infinity6-ai.github.io/execllel/release/edge/execllel-darwin-arm64.tar.gz) |
+| **macOS** | Intel (`amd64`) | [Download](https://infinity6-ai.github.io/execllel/release/latest/execllel-darwin-amd64.tar.gz) | [Download](https://infinity6-ai.github.io/execllel/release/edge/execllel-darwin-amd64.tar.gz) |
+| **Windows** | `amd64` | [Download](https://infinity6-ai.github.io/execllel/release/latest/execllel-windows-amd64.exe.tar.gz) | [Download](https://infinity6-ai.github.io/execllel/release/edge/execllel-windows-amd64.exe.tar.gz) |
+
+### Via Go
 
 ```bash
 go install github.com/infinity6-ai/execllel@latest
 ```
 
+---
+
+## Self-Update
+
+Keep `execllel` up to date with built-in commands:
+
+```bash
+# Check if a new version is available
+execllel update check
+
+# Check edge channel
+execllel update check --edge
+
+# Apply update to latest stable release
+execllel update do
+
+# Switch/update to bleeding-edge build
+execllel update do --edge
+
+# Force re-download even if already on the latest version
+execllel update do --force
+```
+
+---
+
 ## CLI Usage
 
-### Running an Execution Plan
+### Running an Execution Plan (`execllel run`)
+
+Execute structured DAG execution plans defined in JSON:
 
 ```bash
 execllel run pipeline.json
@@ -33,28 +99,54 @@ Or piped via stdin:
 cat pipeline.json | execllel run -
 ```
 
-Supported flags:
-- `-j, --max-procs <int>`: Maximum number of parallel processes (default: unlimited).
-- `-v, --verbose`: Display execution start/completion summaries to stderr.
-- `--results <dest>`: Output JSON execution results (`:stdout`, `:stderr`, or file path).
-- `--with-capture-prefix`: Stream process stdout and stderr prefixed with command IDs.
-- `--fast-fail`: Stop scheduling pending commands immediately if any command fails.
-
-### Running a Parallel Command Pool
-
-```bash
-echo -e "item1\nitem2\nitem3" | execllel pool -j 2 -- echo "Processing :execllel"
+Example `pipeline.json`:
+```json
+{
+  "concurrency": 4,
+  "fast_fail": true,
+  "steps": [
+    {
+      "id": "lint",
+      "cmd": ["golangci-lint", "run"]
+    },
+    {
+      "id": "test",
+      "cmd": ["go", "test", "./..."]
+    },
+    {
+      "id": "build",
+      "depends_on": ["lint", "test"],
+      "cmd": ["go", "build", "-o", "bin/app", "."]
+    }
+  ]
+}
 ```
 
-## Go Module Usage
+Key flags:
+- `-j, --max-procs <int>`: Maximum number of parallel processes (default: host CPUs).
+- `--fast-fail`: Abort pending steps immediately if any step fails.
+- `--results <dest>`: Output JSON results (`:stdout`, `:stderr`, or file path).
+- `--with-capture-prefix`: Stream process stdout/stderr prefixed with command IDs.
 
-Add to your `go.mod`:
+### Running a Parallel Command Pool (`execllel pool`)
+
+Execute a command concurrently across lines of input (similar to `GNU parallel` or `xargs -P`):
 
 ```bash
-go get github.com/infinity6-ai/execllel@v0.0.1
+echo -e "service-a\nservice-b\nservice-c" | execllel pool -j 3 -- echo "Building :execllel..."
 ```
 
-### Basic Parallel Execution
+---
+
+## Go Library Usage
+
+Add `execllel` to your module:
+
+```bash
+go get github.com/infinity6-ai/execllel
+```
+
+### Basic Concurrent Execution
 
 ```go
 package main
@@ -68,21 +160,78 @@ import (
 
 func main() {
 	ctx := context.Background()
-	m := execllel.New(execllel.WithMaxConcurrency(4))
-	defer m.Close()
-
-	fut, err := m.Push(ctx, execllel.Command{
-		ID:  "task-1",
-		Cmd: []string{"echo", "Hello from execllel"},
+	runner := execllel.New(ctx, execllel.Options{
+		MaxConcurrency: 4,
+		PrefixedOutput: true,
 	})
-	if err != nil {
+	defer runner.Close()
+
+	// Submit jobs
+	job1 := runner.Cmd("id:task-1", "echo", "First task running")
+	job2 := runner.Cmd("id:task-2", "echo", "Second task running")
+
+	// Wait for all jobs to complete
+	if err := runner.Wait(); err != nil {
 		panic(err)
 	}
 
-	res := fut.Wait()
-	fmt.Printf("Completed with status %s and exit code %d\n", res.Status, *res.ExitCode)
+	fmt.Println("Job 1 exit code:", *job1.Result().ExitCode)
+	fmt.Println("Job 2 exit code:", *job2.Result().ExitCode)
 }
 ```
+
+### Embedded Task Runner (`pipellel`)
+
+Build task runners with dependency DAGs directly in Go:
+
+```go
+hub := pipellel.NewHub()
+
+clean := hub.PipeV("clean", func(ctx context.Context, r *execllel.Runner) {
+    r.Cmd("rm", "-rf", "target/").MustWait()
+})
+
+test := hub.PipeV("test", func(ctx context.Context, r *execllel.Runner) {
+    r.Cmd("go", "test", "./...").MustWait()
+})
+
+build := hub.PipeV("build", func(ctx context.Context, r *execllel.Runner) {
+    r.Cmd("go", "build", "-o", "bin/app", ".").MustWait()
+}).DependsOn(clean, test)
+
+// Generate CLI command tree with Cobra
+rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{Use: "task"})
+errutil.Check(rootCmd.Execute())
+```
+
+---
+
+## Repository Build & Release Tool (`./build.sh`)
+
+The repository includes a self-contained build tool powered by `pipellel`:
+
+```bash
+# Run unit tests and linter in parallel
+./build.sh verify
+
+# Cross-compile static CGO-free binaries for all 5 platforms
+./build.sh compile
+
+# Package distribution archives (.tar.gz, .base64.txt, .sha256.txt)
+./build.sh dist
+
+# Increment patch version (e.g. v0.0.4 -> v0.0.5)
+./build.sh version-inc
+
+# Full automated release lifecycle
+# (check -> verify -> compile -> dist -> tag -> push latest)
+./build.sh release do
+
+# Publish edge or latest to orphaned gh-pages
+./build.sh release push [--push-latest]
+```
+
+---
 
 ## License
 

@@ -206,9 +206,13 @@ EOF
 EOF
     done
 
-    # Ensure root index.html redirects or lists available channels
-    if [ ! -f "index.html" ]; then
-      cat <<EOF > "index.html"
+    # Copy install.sh to gh-pages root if available
+    if [ -f "$_root_dir/install.sh" ]; then
+      cp "$_root_dir/install.sh" "install.sh"
+    fi
+
+    # Ensure root index.html redirects or lists available channels and install instructions
+    cat <<EOF > "index.html"
 <!DOCTYPE html>
 <html>
 <head>
@@ -217,21 +221,24 @@ EOF
   <style>
     body { font-family: monospace; max-width: 800px; margin: 40px auto; padding: 0 20px; line-height: 1.6; }
     h1 { border-bottom: 2px solid #333; padding-bottom: 8px; }
+    pre { background: #f4f4f4; padding: 12px; border-radius: 4px; overflow-x: auto; }
     ul { list-style: none; padding: 0; }
-    li { margin: 10px 0; font-size: 1.2em; }
+    li { margin: 10px 0; font-size: 1.1em; }
     a { color: #0366d6; text-decoration: none; font-weight: bold; }
   </style>
 </head>
 <body>
   <h1>execllel releases</h1>
+  <p>Install via quick curl script:</p>
+  <pre><code>curl -sSL https://infinity6-ai.github.io/execllel/install.sh | bash</code></pre>
+  <h3>Release Channels</h3>
   <ul>
-    <li><a href="release/latest/">latest</a></li>
-    <li><a href="release/edge/">edge</a></li>
+    <li><a href="release/latest/">latest</a> (stable release)</li>
+    <li><a href="release/edge/">edge</a> (bleeding-edge build)</li>
   </ul>
 </body>
 </html>
 EOF
-    fi
 
     # Create the SINGLE orphaned commit with zero parents
     git add -A
