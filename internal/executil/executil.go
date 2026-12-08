@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
+
+	"github.com/infinity6-ai/execllel/must"
 )
 
 type Command struct {
@@ -23,6 +26,17 @@ type Result struct {
 	Stdout  []byte
 	Stderr  []byte
 	Err     error
+}
+
+func (r *Result) Must() *Result {
+	must.Mustf(r.Err, "error excuting program")
+	return r
+}
+
+func (r *Result) Success() *Result {
+	if r.Status != 0 {
+		panic(fmt.Errorf("exit code is not zero: %d, err: %w", r.Status, r.Err))
+	}
 }
 
 func Exec(ctx context.Context, cmd *Command) *Result {
@@ -47,6 +61,7 @@ func Exec(ctx context.Context, cmd *Command) *Result {
 
 	ret := Result{
 		Command: cmd,
+		Status:  -1,
 	}
 
 	err := c.Run()
