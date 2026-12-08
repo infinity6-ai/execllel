@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/infinity6-ai/execllel/execllel"
+	"github.com/infinity6-ai/execllel/procpool"
 )
 
 // RunFunc defines the execution logic for a pipeline returning an error.
@@ -312,6 +313,11 @@ func (h *Hub) Run(ctx context.Context, opts Options) error {
 	if opts.Target == "" {
 		return fmt.Errorf("target pipeline is required in Options")
 	}
+
+	if opts.ProcPool == nil {
+		opts.ProcPool = procpool.Default()
+	}
+
 	dag := &executeDAG{
 		hub:  h,
 		opts: opts,

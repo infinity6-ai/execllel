@@ -261,7 +261,7 @@ func TestUnitProc_ExecutionThroughExecpool(t *testing.T) {
 		s.cmd.Stdout = &stdout
 		s.cmd.Stderr = &stderr
 
-		pool := execpool.New(context.Background(), execpool.Options{MaxConcurrency: 2})
+		pool := execpool.New(context.Background(), execpool.Options{})
 		job := pool.Push(s.cmd)
 		err := pool.Wait()
 
@@ -335,7 +335,7 @@ func TestUnitProc_RealPIDIsolation(t *testing.T) {
 	parentPID := os.Getpid()
 	var stdout bytes.Buffer
 
-	pool := execpool.New(context.Background(), execpool.Options{MaxConcurrency: 1})
+	pool := execpool.New(context.Background(), execpool.Options{})
 	job := pool.Push(execpool.Cmd("test-pid.llel").WithStdout(&stdout))
 	require.NoError(t, pool.Wait())
 

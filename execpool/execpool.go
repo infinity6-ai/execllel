@@ -6,13 +6,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/infinity6-ai/execllel/must"
+	"github.com/infinity6-ai/execllel/procpool"
 )
 
 // EnvProc is the environment variable used by execllel to trigger virtual proc execution.
@@ -43,8 +43,8 @@ func getProcResolver() ProcResolver {
 
 // Options configures the execution pool.
 type Options struct {
-	// MaxConcurrency limits simultaneously running processes (0 = default based on host CPUs, < 0 means unlimited).
-	MaxConcurrency int `json:"max_concurrency,omitempty"`
+	// ProcPool manages process slot concurrency (defaults to procpool.Default()).
+	ProcPool *procpool.Pool `json:"-"`
 
 	// BeforeProcess is an optional hook invoked before each command executes,
 	// allowing modification of Dir, Env, Stdout, Stderr, etc.
@@ -70,8 +70,8 @@ type Pool struct {
 	jobsByID   map[string]*Job
 	activeJobs map[string]*Job
 
-	sem chan struct{}
-	wg  sync.WaitGroup
+	procPool *procpool.Pool
+	wg       sync.WaitGroup
 
 	stopped   bool
 	killed    bool
@@ -96,14 +96,11 @@ func New(ctx context.Context, opts Options) *Pool {
 	}
 	execCtx, cancel := context.WithCancel(ctx)
 
-	if opts.MaxConcurrency == 0 {
-		opts.MaxConcurrency = runtime.GOMAXPROCS(0)
+	pp := opts.ProcPool
+	if pp == nil {
+		pp = procpool.Default()
 	}
-
-	var sem chan struct{}
-	if opts.MaxConcurrency > 0 {
-		sem = make(chan struct{}, opts.MaxConcurrency)
-	}
+	opts.ProcPool = pp
 
 	return &Pool{
 		opts:       opts,
@@ -111,7 +108,7 @@ func New(ctx context.Context, opts Options) *Pool {
 		cancel:     cancel,
 		jobsByID:   make(map[string]*Job),
 		activeJobs: make(map[string]*Job),
-		sem:        sem,
+		procPool:   pp,
 	}
 }
 
@@ -236,7 +233,15 @@ func (p *Pool) Push(cmd Command) *Job {
 
 // MaxConcurrency returns the effective maximum number of concurrent jobs allowed (or <= 0 if unlimited).
 func (p *Pool) MaxConcurrency() int {
-	return p.opts.MaxConcurrency
+	if p.procPool != nil {
+		return p.procPool.Size()
+	}
+	return 0
+}
+
+// ProcPool returns the underlying procpool.Pool used by this pool.
+func (p *Pool) ProcPool() *procpool.Pool {
+	return p.procPool
 }
 
 func (p *Pool) recordError(err error) {
@@ -268,15 +273,12 @@ func (p *Pool) runJob(job *Job) {
 		return
 	}
 
-	if p.sem != nil {
-		select {
-		case p.sem <- struct{}{}:
-			defer func() { <-p.sem }()
-		case <-p.ctx.Done():
-			p.cancelPendingJob(job, StatusStopped, fmt.Errorf("execution cancelled while waiting for concurrency slot: %w", p.ctx.Err()))
-			return
-		}
+	release, err := p.procPool.Acquire(p.ctx)
+	if err != nil {
+		p.cancelPendingJob(job, StatusStopped, fmt.Errorf("execution cancelled while waiting for concurrency slot: %w", err))
+		return
 	}
+	defer release()
 
 	p.executeJob(job)
 }

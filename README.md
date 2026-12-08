@@ -208,12 +208,13 @@ import (
 	"fmt"
 
 	"github.com/infinity6-ai/execllel/execllel"
+	"github.com/infinity6-ai/execllel/procpool"
 )
 
 func main() {
 	ctx := context.Background()
 	runner := execllel.New(ctx, execllel.Options{
-		MaxConcurrency: 4,
+		ProcPool:       procpool.New(4),
 		PrefixedOutput: true,
 	})
 	defer runner.Close()

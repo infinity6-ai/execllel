@@ -9,12 +9,13 @@ import (
 	"github.com/infinity6-ai/execllel/capture"
 	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/must"
+	"github.com/infinity6-ai/execllel/procpool"
 )
 
 // Options configures the high-level Runner.
 type Options struct {
-	// MaxConcurrency limits simultaneously running processes (0 = default based on host CPUs, < 0 means unlimited).
-	MaxConcurrency int
+	// ProcPool manages process slot concurrency across runners and pipelines (defaults to procpool.Default()).
+	ProcPool *procpool.Pool
 
 	// Stdout is the default standard output writer for commands when PrefixedOutput is false.
 	Stdout io.Writer
@@ -83,8 +84,14 @@ func New(ctx context.Context, opts Options) *Runner {
 		})
 	}
 
+	pp := opts.ProcPool
+	if pp == nil {
+		pp = procpool.Default()
+	}
+	opts.ProcPool = pp
+
 	poolOpts := execpool.Options{
-		MaxConcurrency: opts.MaxConcurrency,
+		ProcPool: pp,
 		BeforeProcess: func(cmd *execpool.Command) error {
 			if cmd.Dir == "" && opts.Dir != "" {
 				cmd.Dir = opts.Dir
@@ -226,6 +233,11 @@ func (r *Runner) MaxConcurrency() int {
 	return r.pool.MaxConcurrency()
 }
 
+// ProcPool returns the underlying procpool.Pool used by this runner.
+func (r *Runner) ProcPool() *procpool.Pool {
+	return r.pool.ProcPool()
+}
+
 // Capture returns the underlying capture instance, if enabled.
 func (r *Runner) Capture() *capture.Capture {
 	return r.capture
@@ -238,7 +250,7 @@ func Cmd(cmd string, args ...string) execpool.Command {
 
 // RunOne runs a single command in an isolated runner, waits for completion, and returns the result and any error.
 func RunOne(ctx context.Context, cmd execpool.Command) (*execpool.CommandResult, error) {
-	r := New(ctx, Options{MaxConcurrency: 1})
+	r := New(ctx, Options{ProcPool: procpool.New(1)})
 	defer func() { _ = r.Close() }()
 
 	job := r.Push(cmd)

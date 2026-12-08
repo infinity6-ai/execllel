@@ -2,11 +2,15 @@ package pipellelcmd
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/infinity6-ai/execllel/execllel"
 	"github.com/infinity6-ai/execllel/must"
 	"github.com/infinity6-ai/execllel/pipellel"
+	"github.com/infinity6-ai/execllel/procpool"
 	"github.com/spf13/cobra"
 )
 
@@ -55,11 +59,18 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 		opts.Use = "pipellel"
 	}
 
-	rootCmd := &cobra.Command{
-		Use:   opts.Use,
-		Short: opts.Short,
-		Long:  opts.Long,
+	desc := opts.Long
+	if desc == "" {
+		desc = opts.Short
 	}
+	if desc == "" {
+		desc = opts.Use + " task runner"
+	}
+	longDesc := fmt.Sprintf("%s\n\nEnvironment Variables:\n  %-22s %s\n  %-22s %s",
+		desc,
+		"EXECLLEL_MAX_PROCS", "Maximum number of parallel processes (default: host CPUs, overridable via -j)",
+		"NO_COLOR", "Disable ANSI color output (equivalent to --color never)",
+	)
 
 	// Define global execution flags across all generated commands
 	var maxProcs int
@@ -67,7 +78,20 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 	var failFast bool
 	var skipDeps bool
 
-	rootCmd.PersistentFlags().IntVarP(&maxProcs, "max-procs", "j", 0, "Maximum number of parallel processes (default: host CPUs)")
+	rootCmd := &cobra.Command{
+		Use:   opts.Use,
+		Short: opts.Short,
+		Long:  longDesc,
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("max-procs") || maxProcs > 0 {
+				procpool.SetDefault(procpool.New(maxProcs))
+				must.Must(os.Setenv(procpool.EnvMaxProcs, strconv.Itoa(maxProcs)))
+			}
+			return nil
+		},
+	}
+
+	rootCmd.PersistentFlags().IntVarP(&maxProcs, "max-procs", "j", 0, "Maximum number of parallel processes (default: host CPUs, or EXECLLEL_MAX_PROCS)")
 	rootCmd.PersistentFlags().StringVar(&color, "color", "auto", "Configure color output (auto, always, never)")
 	rootCmd.PersistentFlags().BoolVar(&failFast, "fast-fail", false, "Abort execution of remaining pipelines if a step fails")
 	rootCmd.PersistentFlags().BoolVar(&skipDeps, "skip-deps", false, "Skip execution of prerequisite pipeline dependencies")
@@ -82,6 +106,15 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 			Short: pipe.Description,
 			RunE: func(cmd *cobra.Command, args []string) error {
 				defer execllel.CatchAndExit()
+
+				var pool *procpool.Pool
+				if cmd.Flags().Changed("max-procs") || maxProcs > 0 {
+					pool = procpool.New(maxProcs)
+					procpool.SetDefault(pool)
+					must.Must(os.Setenv(procpool.EnvMaxProcs, strconv.Itoa(maxProcs)))
+				} else {
+					pool = procpool.Default()
+				}
 
 				var colorOpt *bool
 				switch strings.ToLower(color) {
@@ -98,7 +131,7 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 					FailFast: failFast,
 					SkipDeps: skipDeps,
 					Options: execllel.Options{
-						MaxConcurrency: maxProcs,
+						ProcPool:       pool,
 						PrefixedOutput: true,
 						Color:          colorOpt,
 					},

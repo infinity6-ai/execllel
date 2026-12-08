@@ -14,6 +14,7 @@ import (
 
 	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/execllel"
+	"github.com/infinity6-ai/execllel/procpool"
 	"github.com/stretchr/testify/require"
 )
 
@@ -581,41 +582,53 @@ func TestUnitRunner_CmdParsing(t *testing.T) {
 	})
 }
 
-func TestUnitRunner_MaxConcurrencyDefaults(t *testing.T) {
+func TestUnitRunner_ProcPoolDefaults(t *testing.T) {
 	type testScenario struct {
-		inputConcurrency int
-		wantConcurrency  int
+		pool            *procpool.Pool
+		wantConcurrency int
 	}
 
 	check := func(t *testing.T, s testScenario) {
 		t.Helper()
+		procpool.ResetDefault()
+		t.Setenv(procpool.EnvMaxProcs, "")
 		runner := execllel.New(t.Context(), execllel.Options{
-			MaxConcurrency: s.inputConcurrency,
+			ProcPool: s.pool,
 		})
 		defer func() { _ = runner.Close() }()
 
 		require.Equal(t, s.wantConcurrency, runner.MaxConcurrency())
 	}
 
-	t.Run("Default 0 concurrency adopts host GOMAXPROCS", func(t *testing.T) {
+	t.Run("Default nil ProcPool adopts host GOMAXPROCS via procpool.Default", func(t *testing.T) {
 		check(t, testScenario{
-			inputConcurrency: 0,
-			wantConcurrency:  runtime.GOMAXPROCS(0),
+			pool:            nil,
+			wantConcurrency: runtime.GOMAXPROCS(0),
 		})
 	})
 
-	t.Run("Explicit positive concurrency is preserved", func(t *testing.T) {
+	t.Run("Explicit positive ProcPool is preserved", func(t *testing.T) {
 		check(t, testScenario{
-			inputConcurrency: 3,
-			wantConcurrency:  3,
+			pool:            procpool.New(3),
+			wantConcurrency: 3,
 		})
 	})
 
 	t.Run("Negative concurrency indicates unlimited", func(t *testing.T) {
 		check(t, testScenario{
-			inputConcurrency: -1,
-			wantConcurrency:  -1,
+			pool:            procpool.NewUnlimited(),
+			wantConcurrency: -1,
 		})
+	})
+
+	t.Run("Explicit ProcPool is used directly", func(t *testing.T) {
+		pp := procpool.New(7)
+		runner := execllel.New(t.Context(), execllel.Options{
+			ProcPool: pp,
+		})
+		defer func() { _ = runner.Close() }()
+		require.Equal(t, pp, runner.ProcPool())
+		require.Equal(t, 7, runner.MaxConcurrency())
 	})
 }
 

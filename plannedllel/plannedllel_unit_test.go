@@ -11,6 +11,7 @@ import (
 
 	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/plannedllel"
+	"github.com/infinity6-ai/execllel/procpool"
 	"github.com/stretchr/testify/require"
 )
 
@@ -55,6 +56,8 @@ func TestUnitPlannedllel_Run(t *testing.T) {
 
 	check := func(t *testing.T, s testScenario) {
 		t.Helper()
+		procpool.ResetDefault()
+		t.Setenv(procpool.EnvMaxProcs, "")
 		ctx := t.Context()
 
 		err := plannedllel.Run(ctx, &s.plan)

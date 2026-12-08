@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/infinity6-ai/execllel/execpool"
+	"github.com/infinity6-ai/execllel/procpool"
 	"github.com/stretchr/testify/require"
 )
 
@@ -420,6 +421,8 @@ func TestUnitExecllel_ManagerStopKillClose(t *testing.T) {
 
 	check := func(t *testing.T, s testScenario) {
 		t.Helper()
+		procpool.ResetDefault()
+		t.Setenv(procpool.EnvMaxProcs, "")
 		pool := execpool.New(t.Context(), execpool.Options{})
 
 		j1 := pool.Push(execpool.Command{
@@ -979,7 +982,7 @@ func TestUnitExecllel_CancelPendingJobConcurrentlyStopped(t *testing.T) {
 		defer cancel()
 
 		pool := execpool.New(ctx, execpool.Options{
-			MaxConcurrency: 1,
+			ProcPool: procpool.New(1),
 		})
 
 		// Job 1 occupies the single concurrency slot
@@ -1250,41 +1253,53 @@ func TestUnitExecllel_MustWait(t *testing.T) {
 	})
 }
 
-func TestUnitExecpool_MaxConcurrencyDefaults(t *testing.T) {
+func TestUnitExecpool_ProcPoolDefaults(t *testing.T) {
 	type testScenario struct {
-		inputConcurrency int
-		wantConcurrency  int
+		pool            *procpool.Pool
+		wantConcurrency int
 	}
 
 	check := func(t *testing.T, s testScenario) {
 		t.Helper()
+		procpool.ResetDefault()
+		t.Setenv(procpool.EnvMaxProcs, "")
 		pool := execpool.New(t.Context(), execpool.Options{
-			MaxConcurrency: s.inputConcurrency,
+			ProcPool: s.pool,
 		})
 		defer func() { _ = pool.Close() }()
 
 		require.Equal(t, s.wantConcurrency, pool.MaxConcurrency())
 	}
 
-	t.Run("Default 0 concurrency adopts host GOMAXPROCS", func(t *testing.T) {
+	t.Run("Default nil ProcPool adopts host GOMAXPROCS via procpool.Default", func(t *testing.T) {
 		check(t, testScenario{
-			inputConcurrency: 0,
-			wantConcurrency:  runtime.GOMAXPROCS(0),
+			pool:            nil,
+			wantConcurrency: runtime.GOMAXPROCS(0),
 		})
 	})
 
-	t.Run("Explicit positive concurrency is preserved", func(t *testing.T) {
+	t.Run("Explicit positive ProcPool capacity is preserved", func(t *testing.T) {
 		check(t, testScenario{
-			inputConcurrency: 5,
-			wantConcurrency:  5,
+			pool:            procpool.New(5),
+			wantConcurrency: 5,
 		})
 	})
 
-	t.Run("Negative concurrency indicates unlimited", func(t *testing.T) {
+	t.Run("Negative capacity indicates unlimited", func(t *testing.T) {
 		check(t, testScenario{
-			inputConcurrency: -1,
-			wantConcurrency:  -1,
+			pool:            procpool.NewUnlimited(),
+			wantConcurrency: -1,
 		})
+	})
+
+	t.Run("Explicit ProcPool is used directly and returned by ProcPool()", func(t *testing.T) {
+		pp := procpool.New(6)
+		pool := execpool.New(t.Context(), execpool.Options{
+			ProcPool: pp,
+		})
+		defer func() { _ = pool.Close() }()
+		require.Equal(t, pp, pool.ProcPool())
+		require.Equal(t, 6, pool.MaxConcurrency())
 	})
 }
 

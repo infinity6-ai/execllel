@@ -14,7 +14,9 @@ import (
 
 	"github.com/infinity6-ai/execllel/capture"
 	"github.com/infinity6-ai/execllel/execpool"
+	"github.com/infinity6-ai/execllel/must"
 	"github.com/infinity6-ai/execllel/plannedllel"
+	"github.com/infinity6-ai/execllel/procpool"
 	"github.com/spf13/cobra"
 )
 
@@ -57,6 +59,12 @@ func (s *syncWriter) Unwrap() io.Writer {
 
 // ExecutePlan executes the given plannedllel.Plan using the specified execution flags and command streams.
 func ExecutePlan(ctx context.Context, cmd *cobra.Command, plan *plannedllel.Plan, flags ExecutionFlags) error {
+	if flags.MaxProcs > 0 {
+		plan.MaxConcurrency = flags.MaxProcs
+		procpool.SetDefault(procpool.New(flags.MaxProcs))
+		must.Must(os.Setenv(procpool.EnvMaxProcs, strconv.Itoa(flags.MaxProcs)))
+	}
+
 	var fastFailMu sync.Mutex
 	var fastFailed bool
 

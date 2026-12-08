@@ -52,10 +52,10 @@ func main() {
 		r.Cmd("id:clean", cleanProc.Name()).MustWait()
 	}).WithDesc("Remove build artifacts and temporary files")
 
-	// 2. Tidy dependencies
+	// 2. Tidy dependencies (runs after clean)
 	tidy := hub.PipeV("tidy", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("id:tidy", "go", "mod", "tidy").MustWait()
-	}).WithDesc("Run go mod tidy to clean module dependencies")
+	}).DependsOn(clean).WithDesc("Run go mod tidy to clean module dependencies")
 
 	// Update alias for tidy
 	hub.Pipes("update", tidy).WithDesc("Update and clean dependencies (alias for tidy)")
@@ -73,18 +73,18 @@ func main() {
 	// Groups for organizing CLI subcommands
 	compileGroup := pipellel.NewGroup("compile", "Cross-compilation pipelines")
 
-	// 4. Test suite (unit tests)
+	// 4. Test suite (unit tests, runs after tidy)
 	test := hub.PipeV("test", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("id:test", "NO_COLOR=1", "go", "test", "-run", "^TestUnit.*$", "./...", "./_build/internal/...").MustWait()
-	}).WithDesc("Run unit test suite")
+	}).DependsOn(tidy).WithDesc("Run unit test suite")
 
 	// Alias test-unit to test
 	hub.Pipes("test-unit", test).WithDesc("Run unit test suite (alias for test)")
 
-	// 5. Run linter (go vet)
+	// 5. Run linter (go vet, runs after tidy)
 	lint := hub.PipeV("lint", func(ctx context.Context, r *execllel.Runner) {
 		r.Cmd("id:lint", "go", "vet", "./...", "./_build", "./_build/internal/...").MustWait()
-	}).WithDesc("Run go vet static analysis")
+	}).DependsOn(tidy).WithDesc("Run go vet static analysis")
 
 	// 6. Verify: runs unit tests and linter in parallel
 	verify := hub.Pipes("verify", test, lint).WithDesc("Run unit tests and linter in parallel")
@@ -203,7 +203,7 @@ func main() {
 		WithDesc("Full release lifecycle (check -> verify -> compile -> dist -> tag -> push latest)")
 
 	// 11. All: complete build lifecycle (clean -> tidy -> verify -> build -> compile -> dist)
-	hub.Pipes("all", clean, tidy, build, distPipe).WithDesc("Execute full build lifecycle (clean, tidy, verify, build, dist)")
+	hub.Pipes("all", build, distPipe).WithDesc("Execute full build lifecycle (clean, tidy, verify, build, dist)")
 
 	cmd := pipellelcmd.New(hub, pipellelcmd.Options{
 		Use:   "build",

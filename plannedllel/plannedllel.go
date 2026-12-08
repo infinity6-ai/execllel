@@ -8,6 +8,7 @@ import (
 
 	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/must"
+	"github.com/infinity6-ai/execllel/procpool"
 )
 
 // ErrSkip can be returned by BeforeProcess to cleanly skip command execution without treating it as an error.
@@ -23,6 +24,7 @@ type Command struct {
 // Plan defines a batch of planned commands with DAG dependencies, concurrency, and environment settings.
 type Plan struct {
 	Name           string                                                `json:"name,omitempty"`
+	ProcPool       *procpool.Pool                                        `json:"-"`
 	MaxConcurrency int                                                   `json:"max_concurrency,omitempty"`
 	BaseDir        string                                                `json:"base_dir,omitempty"`
 	Env            []string                                              `json:"env,omitempty"`
@@ -72,8 +74,15 @@ func Run(ctx context.Context, plan *Plan) error {
 		}
 	}
 
+	var pp *procpool.Pool
+	if plan.ProcPool != nil {
+		pp = plan.ProcPool
+	} else if plan.MaxConcurrency != 0 {
+		pp = procpool.New(plan.MaxConcurrency)
+	}
+
 	pool := execpool.New(ctx, execpool.Options{
-		MaxConcurrency: plan.MaxConcurrency,
+		ProcPool: pp,
 	})
 	defer func() { _ = pool.Close() }()
 
