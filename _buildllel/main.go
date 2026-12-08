@@ -64,20 +64,42 @@ func main() {
 	}).DependsOn(verify).WithDesc("Compile local execllel binary into target/bin/")
 
 	// 8. Compile subgroup: cross-compilation targets
-	compileLinux := hub.PipeV("compile-linux", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:compile-linux", "GOOS=linux", "GOARCH=amd64", "go", "build", "-o", "target/bin/execllel-linux-amd64", ".").MustWait()
-	}).DependsOn(verify).WithGroup(compileGroup).WithCmd("linux").WithDesc("Compile Linux amd64 binary")
+	linuxGroup := compileGroup.SubGroup("linux", "Linux cross-compilation targets")
+	darwinGroup := compileGroup.SubGroup("darwin", "macOS cross-compilation targets")
+	windowsGroup := compileGroup.SubGroup("windows", "Windows cross-compilation targets")
 
-	compileDarwin := hub.PipeV("compile-darwin", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:compile-darwin", "GOOS=darwin", "GOARCH=arm64", "go", "build", "-o", "target/bin/execllel-darwin-arm64", ".").MustWait()
-	}).DependsOn(verify).WithGroup(compileGroup).WithCmd("darwin").WithDesc("Compile macOS arm64 binary")
+	compileLinuxAmd64 := hub.PipeV("compile-linux-amd64", func(ctx context.Context, r *execllel.Runner) {
+		r.Cmd("id:compile-linux-amd64", "GOOS=linux", "GOARCH=amd64", "go", "build", "-o", "target/bin/execllel-linux-amd64", ".").MustWait()
+	}).DependsOn(verify).WithGroup(linuxGroup).WithCmd("amd64").WithDesc("Compile Linux amd64 binary")
 
-	compileWindows := hub.PipeV("compile-windows", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:compile-windows", "GOOS=windows", "GOARCH=amd64", "go", "build", "-o", "target/bin/execllel-windows-amd64.exe", ".").MustWait()
-	}).DependsOn(verify).WithGroup(compileGroup).WithCmd("windows").WithDesc("Compile Windows amd64 binary")
+	compileLinuxArm64 := hub.PipeV("compile-linux-arm64", func(ctx context.Context, r *execllel.Runner) {
+		r.Cmd("id:compile-linux-arm64", "GOOS=linux", "GOARCH=arm64", "go", "build", "-o", "target/bin/execllel-linux-arm64", ".").MustWait()
+	}).DependsOn(verify).WithGroup(linuxGroup).WithCmd("arm64").WithDesc("Compile Linux arm64 binary")
 
-	// Parent compile command: runs all 3 cross-compilation targets in parallel
-	hub.Pipes("compile", compileLinux, compileDarwin, compileWindows).WithDesc("Cross-compile binaries for all platforms in parallel")
+	hub.Pipes("compile-linux", compileLinuxAmd64, compileLinuxArm64).
+		WithGroup(linuxGroup).WithCmd("all").WithDesc("Compile all Linux binaries in parallel")
+
+	compileDarwinAmd64 := hub.PipeV("compile-darwin-amd64", func(ctx context.Context, r *execllel.Runner) {
+		r.Cmd("id:compile-darwin-amd64", "GOOS=darwin", "GOARCH=amd64", "go", "build", "-o", "target/bin/execllel-darwin-amd64", ".").MustWait()
+	}).DependsOn(verify).WithGroup(darwinGroup).WithCmd("amd64").WithDesc("Compile macOS amd64 binary")
+
+	compileDarwinArm64 := hub.PipeV("compile-darwin-arm64", func(ctx context.Context, r *execllel.Runner) {
+		r.Cmd("id:compile-darwin-arm64", "GOOS=darwin", "GOARCH=arm64", "go", "build", "-o", "target/bin/execllel-darwin-arm64", ".").MustWait()
+	}).DependsOn(verify).WithGroup(darwinGroup).WithCmd("arm64").WithDesc("Compile macOS arm64 binary")
+
+	hub.Pipes("compile-darwin", compileDarwinAmd64, compileDarwinArm64).
+		WithGroup(darwinGroup).WithCmd("all").WithDesc("Compile all macOS binaries in parallel")
+
+	compileWindowsAmd64 := hub.PipeV("compile-windows-amd64", func(ctx context.Context, r *execllel.Runner) {
+		r.Cmd("id:compile-windows-amd64", "GOOS=windows", "GOARCH=amd64", "go", "build", "-o", "target/bin/execllel-windows-amd64.exe", ".").MustWait()
+	}).DependsOn(verify).WithGroup(windowsGroup).WithCmd("amd64").WithDesc("Compile Windows amd64 binary")
+
+	hub.Pipes("compile-windows", compileWindowsAmd64).
+		WithGroup(windowsGroup).WithCmd("all").WithDesc("Compile all Windows binaries")
+
+	// Parent compile command: runs all cross-compilation targets in parallel
+	hub.Pipes("compile", compileLinuxAmd64, compileLinuxArm64, compileDarwinAmd64, compileDarwinArm64, compileWindowsAmd64).
+		WithDesc("Cross-compile binaries for all platforms in parallel")
 
 	// 9. Release operations
 	releaseGroup := pipellel.NewGroup("release", "Git release operations")
