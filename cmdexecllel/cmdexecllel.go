@@ -11,6 +11,7 @@ import (
 
 	"github.com/infinity6-ai/execllel/internal/cmd/pool"
 	"github.com/infinity6-ai/execllel/internal/cmd/run"
+	"github.com/infinity6-ai/execllel/internal/cmd/update"
 	"github.com/infinity6-ai/execllel/version"
 	"github.com/spf13/cobra"
 )
@@ -32,6 +33,7 @@ func Prepare(ctx context.Context) *cobra.Command {
 
 	run.Prepare(ctx, rootCmd)
 	pool.Prepare(ctx, rootCmd)
+	update.Prepare(ctx, rootCmd)
 
 	return rootCmd
 }

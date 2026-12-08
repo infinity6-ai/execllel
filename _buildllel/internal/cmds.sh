@@ -168,6 +168,11 @@ function cmd_release_push() {
       rm -rf "release/$_channel"/*
       cp -r "$_root_dir/$_dist_dir"/* "release/$_channel/"
 
+      # Write version.txt containing current project version
+      local _ver
+      _ver="$("$_root_dir/build.sh" version 2>/dev/null || echo 'v0.0.0')"
+      echo "$_ver" > "release/$_channel/version.txt"
+
       cat <<EOF > "release/$_channel/index.html"
 <!DOCTYPE html>
 <html>
