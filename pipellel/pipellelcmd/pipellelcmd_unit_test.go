@@ -8,6 +8,7 @@ import (
 	"github.com/infinity6-ai/execllel/execllel"
 	"github.com/infinity6-ai/execllel/pipellel"
 	"github.com/infinity6-ai/execllel/pipellel/pipellelcmd"
+	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/require"
 )
 
@@ -149,6 +150,29 @@ func TestUnitPipellelcmd_Subgroups(t *testing.T) {
 		rootCmd.SetArgs([]string{"deploy-flag", "-c"})
 		require.NoError(t, rootCmd.Execute())
 		require.True(t, flagVal)
+	})
+
+	t.Run("WithFlags registers custom flags directly on pipe", func(t *testing.T) {
+		hub := pipellel.NewHub()
+
+		var isDryRun bool
+		var targetEnv string
+
+		hub.PipeV("deploy", func(ctx context.Context, r *execllel.Runner) {}).
+			WithDesc("Deploy target").
+			WithFlags(func(flags *pflag.FlagSet) {
+				flags.BoolVarP(&isDryRun, "dry-run", "d", false, "Simulate deployment")
+				flags.StringVarP(&targetEnv, "env", "e", "staging", "Target environment")
+			})
+
+		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{
+			Use: "app",
+		})
+
+		rootCmd.SetArgs([]string{"deploy", "--dry-run", "-e", "production"})
+		require.NoError(t, rootCmd.Execute())
+		require.True(t, isDryRun)
+		require.Equal(t, "production", targetEnv)
 	})
 }
 

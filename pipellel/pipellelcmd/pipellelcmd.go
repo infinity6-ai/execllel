@@ -146,6 +146,11 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 		if len(pipe.Deps) > 0 {
 			cmd.Long = pipe.Description + "\n\nRequires: " + strings.Join(pipe.Deps, ", ")
 		}
+
+		if pipe.Flags != nil {
+			pipe.Flags(cmd.Flags())
+		}
+
 		return cmd
 	}
 

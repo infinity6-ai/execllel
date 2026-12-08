@@ -13,6 +13,7 @@ import (
 	"github.com/infinity6-ai/execllel/pipellel/pipellelcmd"
 	"github.com/infinity6-ai/execllel/procs"
 	"github.com/infinity6-ai/execllel/version"
+	"github.com/spf13/pflag"
 )
 
 // Virtual procs for Go-native tasks
@@ -145,17 +146,14 @@ func main() {
 
 	hub.PipeV("release-exists", func(ctx context.Context, r *execllel.Runner) {
 		cmdArgs := []string{"id:release-exists", "bash", "_build/internal/cmds.sh", "release_exists"}
-		isNot := notExists
-		if cmd := pipellelcmd.Command(ctx); cmd != nil {
-			if n, err := cmd.Flags().GetBool("not"); err == nil && n {
-				isNot = true
-			}
-		}
-		if isNot {
+		if notExists {
 			cmdArgs = append(cmdArgs, "--not")
 		}
 		r.Cmd(cmdArgs[0], cmdArgs[1:]...).MustWait()
-	}).WithGroup(releaseGroup).WithCmd("exists").WithDesc("Check if Git release tag already exists")
+	}).WithGroup(releaseGroup).WithCmd("exists").WithDesc("Check if Git release tag already exists").
+		WithFlags(func(flags *pflag.FlagSet) {
+			flags.BoolVarP(&notExists, "not", "n", false, "Fail if the release tag already exists (succeed if it does not)")
+		})
 
 	// Pre-flight check: validates clean git status, upstream tracking, and tag absence
 	releaseCheck := hub.PipeV("release-check", func(ctx context.Context, r *execllel.Runner) {
@@ -166,18 +164,15 @@ func main() {
 
 	hub.PipeV("release-push", func(ctx context.Context, r *execllel.Runner) {
 		cmdArgs := []string{"id:release-push", "bash", "_build/internal/cmds.sh", "release_push"}
-		isLatest := pushLatest
-		if cmd := pipellelcmd.Command(ctx); cmd != nil {
-			if l, err := cmd.Flags().GetBool("push-latest"); err == nil && l {
-				isLatest = true
-			}
-		}
-		if isLatest {
+		if pushLatest {
 			cmdArgs = append(cmdArgs, "--push-latest")
 		}
 		r.Cmd(cmdArgs[0], cmdArgs[1:]...).MustWait()
 	}).DependsOn(distPipe).WithGroup(releaseGroup).WithCmd("push").
-		WithDesc("Publish distribution artifacts to orphaned gh-pages branch (edge by default)")
+		WithDesc("Publish distribution artifacts to orphaned gh-pages branch (edge by default)").
+		WithFlags(func(flags *pflag.FlagSet) {
+			flags.BoolVarP(&pushLatest, "push-latest", "l", false, "Also publish artifacts to the 'latest' release channel")
+		})
 
 	// release-dist guarantees dist is only built AFTER release-check passes
 	releaseDist := hub.Pipe("release-dist", func(ctx context.Context, r *execllel.Runner) error {
@@ -209,11 +204,5 @@ func main() {
 		Use:   "build",
 		Short: "Execllel project build tool and task runner",
 	})
-	if existsCmd, _, err := cmd.Find([]string{"release", "exists"}); err == nil && existsCmd != nil {
-		existsCmd.Flags().BoolVarP(&notExists, "not", "n", false, "Fail if the release tag already exists (succeed if it does not)")
-	}
-	if pushCmd, _, err := cmd.Find([]string{"release", "push"}); err == nil && pushCmd != nil {
-		pushCmd.Flags().BoolVarP(&pushLatest, "push-latest", "l", false, "Also publish artifacts to the 'latest' release channel")
-	}
 	must.Must(cmd.Execute())
 }
