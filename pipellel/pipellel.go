@@ -63,9 +63,10 @@ type Pipe struct {
 	Cmd           string
 	Run           RunFunc
 	Deps          []string
-	Flags         FlagsFunc
-	ArgsTarget    *[]string
-	ArgsValidator ArgsValidator
+	Flags           FlagsFunc
+	ArgsTarget      *[]string
+	ArgsValidator   ArgsValidator
+	ExtraArgsTarget *[]string
 }
 
 // Options configures DAG execution in pipellel.
@@ -141,6 +142,12 @@ func (p *Pipe) WithArgs(target *[]string, validate ...ArgsValidator) *Pipe {
 	if len(validate) > 0 {
 		p.ArgsValidator = validate[0]
 	}
+	return p
+}
+
+// WithExtraArgs binds a target slice pointer to receive passthrough CLI arguments specified after '--'.
+func (p *Pipe) WithExtraArgs(target *[]string) *Pipe {
+	p.ExtraArgsTarget = target
 	return p
 }
 

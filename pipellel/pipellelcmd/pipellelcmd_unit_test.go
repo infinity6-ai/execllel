@@ -172,6 +172,26 @@ func TestUnitPipellelcmd_Subgroups(t *testing.T) {
 		require.True(t, isDryRun)
 		require.Equal(t, "production", targetEnv)
 	})
+
+	t.Run("WithExtraArgs captures arguments after -- using cmd.ArgsLenAtDash", func(t *testing.T) {
+		hub := pipellel.NewHub()
+
+		var appArgs []string
+		var extraArgs []string
+
+		hub.PipeV("dispatch", func(ctx context.Context, r *execllel.Runner) {}).
+			WithArgs(&appArgs).
+			WithExtraArgs(&extraArgs)
+
+		rootCmd := pipellelcmd.New(hub, pipellelcmd.Options{
+			Use: "app",
+		})
+
+		rootCmd.SetArgs([]string{"dispatch", "go", "--", "test", "-v", "./..."})
+		require.NoError(t, rootCmd.Execute())
+		require.Equal(t, []string{"go"}, appArgs)
+		require.Equal(t, []string{"test", "-v", "./..."}, extraArgs)
+	})
 }
 
 func TestUnitPipellelcmd_LlelGraph(t *testing.T) {

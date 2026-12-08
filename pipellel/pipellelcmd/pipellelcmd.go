@@ -173,8 +173,22 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 					},
 				}
 
+				dashIdx := cmd.ArgsLenAtDash()
+				var appArgs []string
+				var extraArgs []string
+
+				if pipe.ExtraArgsTarget != nil && dashIdx != -1 {
+					appArgs = args[:dashIdx]
+					extraArgs = args[dashIdx:]
+				} else {
+					appArgs = args
+				}
+
 				if pipe.ArgsTarget != nil {
-					*pipe.ArgsTarget = args
+					*pipe.ArgsTarget = appArgs
+				}
+				if pipe.ExtraArgsTarget != nil {
+					*pipe.ExtraArgsTarget = extraArgs
 				}
 
 				return hub.Run(cmd.Context(), runOpts)
@@ -187,6 +201,10 @@ func New(hub *pipellel.Hub, opts Options) *cobra.Command {
 
 		if pipe.ArgsValidator != nil {
 			cmd.Args = func(cmd *cobra.Command, args []string) error {
+				dashIdx := cmd.ArgsLenAtDash()
+				if pipe.ExtraArgsTarget != nil && dashIdx != -1 {
+					return pipe.ArgsValidator(args[:dashIdx])
+				}
 				return pipe.ArgsValidator(args)
 			}
 		}
