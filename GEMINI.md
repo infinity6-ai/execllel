@@ -176,9 +176,10 @@ Every `*procs.Proc` automatically provides:
 ## Shell Suite Conventions (`shs/*`)
 
 Reusable, Go-native, cross-platform shell utilities belong under `shs/`:
-- **`shs/shsos`**: Filesystem operations (`shsos_rm.go`, `shsos_mkdir.go`, `shsos_touch.go`, `shsos_cp.go`, `shsos_mv.go`).
-- **`shs/shsgit`**: Git automation (`shsgit_tag_exists.go`).
-- Always import subpackages directly (e.g. `import "github.com/infinity6-ai/execllel/shs/shsos"`). Never create root re-export / barrel files like `shs.go`.
+- **`shs/shsos`**: Filesystem operations (`shsos_rm.go`, `shsos_mkdir.go`, `shsos_clean.go`, `shsos_touch.go`, `shsos_cp.go`, `shsos_mv.go`).
+- **`shs/shsgit`**: Git automation (`shsgit_tag_exists.go`, `shsgit_porcelain_check.go`, `shsgit_upstream_check.go`).
+- When importing individual tools, import subpackages directly (e.g. `import "github.com/infinity6-ai/execllel/shs/shsos"`). Avoid barrel re-exports of individual symbols.
+- To register all `shs` virtual procs at once into `procs.DefaultRegistry()`, call `shs.Register()`.
 - Virtual proc names use the `shs/[module]/[tool].llel` pattern (e.g. `"shs/os/rm.llel"`, `"shs/git/tag-exists.llel"`).
 
 ---
