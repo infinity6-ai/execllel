@@ -7,31 +7,31 @@ import (
 	"strings"
 	"time"
 
-	"github.com/infinity6-ai/execllel/internal/executil"
+	"github.com/infinity6-ai/execllel/execz"
 	"github.com/infinity6-ai/execllel/must"
 )
 
 func publishGit(opts Options, tmpDir string) {
 	remoteURL := opts.RemoteURL
 	if remoteURL == "" {
-		res := executil.Cmd("git", "config", "--get", "remote.origin.url").Capture().Run()
+		res := execz.Cmd("git", "config", "--get", "remote.origin.url").Capture().Run()
 		remoteURL = res.StdoutString()
 	}
 	if remoteURL == "" {
 		must.Must(fmt.Errorf("no git remote.origin.url configured in repository"))
 	}
 
-	userName := executil.Cmd("git", "-C", opts.RootDir, "config", "user.name").Capture().Run().StdoutString()
+	userName := execz.Cmd("git", "-C", opts.RootDir, "config", "user.name").Capture().Run().StdoutString()
 	if userName == "" {
 		userName = "execllel-release"
 	}
-	userEmail := executil.Cmd("git", "-C", opts.RootDir, "config", "user.email").Capture().Run().StdoutString()
+	userEmail := execz.Cmd("git", "-C", opts.RootDir, "config", "user.email").Capture().Run().StdoutString()
 	if userEmail == "" {
 		userEmail = "release@execllel.local"
 	}
 
-	git := func(args ...string) *executil.Command {
-		return executil.Cmd("git", args...).Dir(tmpDir).Capture()
+	git := func(args ...string) *execz.Command {
+		return execz.Cmd("git", args...).Dir(tmpDir).Capture()
 	}
 
 	git("init", "-q").Run().Success()

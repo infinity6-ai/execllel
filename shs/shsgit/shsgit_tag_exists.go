@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/infinity6-ai/execllel/internal/executil"
+	"github.com/infinity6-ai/execllel/execz"
 	"github.com/infinity6-ai/execllel/must"
 	"github.com/infinity6-ai/execllel/procs"
 	"github.com/spf13/pflag"
@@ -35,7 +35,7 @@ var (
 
 			// 1. Check local tag (instant: 1ms)
 			if !*remoteOnly {
-				res := executil.Cmd("git", "rev-parse", "-q", "--verify", "refs/tags/"+tag).Run()
+				res := execz.Cmd("git", "rev-parse", "-q", "--verify", "refs/tags/"+tag).Run()
 				if res.IsSuccess() {
 					found = true
 					locations = append(locations, "locally")
@@ -44,7 +44,7 @@ var (
 
 			// 2. Query remote origin live without downloading objects (~50ms)
 			if !found && !*localOnly {
-				res := executil.Cmd("git", "ls-remote", "--tags", *remote, "refs/tags/"+tag).
+				res := execz.Cmd("git", "ls-remote", "--tags", *remote, "refs/tags/"+tag).
 					CaptureStdoutOnly().
 					Run()
 				if res.IsSuccess() && len(res.StdoutString()) > 0 {

@@ -5,7 +5,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/infinity6-ai/execllel/internal/executil"
+	"github.com/infinity6-ai/execllel/execz"
 	"github.com/infinity6-ai/execllel/must"
 	"github.com/infinity6-ai/execllel/procs"
 	"github.com/spf13/pflag"
@@ -28,7 +28,7 @@ var (
 			}
 
 			// 1. Check if upstream tracking branch exists
-			revParseCmd := executil.Cmd("git", "rev-parse", "--verify", "@{u}").Capture()
+			revParseCmd := execz.Cmd("git", "rev-parse", "--verify", "@{u}").Capture()
 			if targetDir != "" {
 				revParseCmd.Dir(targetDir)
 			}
@@ -39,7 +39,7 @@ var (
 			}
 
 			// 2. Count unpushed commits relative to upstream
-			revListCmd := executil.Cmd("git", "rev-list", "--count", "@{u}..HEAD").Capture()
+			revListCmd := execz.Cmd("git", "rev-list", "--count", "@{u}..HEAD").Capture()
 			if targetDir != "" {
 				revListCmd.Dir(targetDir)
 			}

@@ -1,4 +1,4 @@
-package executil_test
+package execz_test
 
 import (
 	"bytes"
@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/infinity6-ai/execllel/internal/executil"
+	"github.com/infinity6-ai/execllel/execz"
 	"github.com/stretchr/testify/require"
 )
 
@@ -30,9 +30,9 @@ func captureStderr(fn func()) string {
 	return buf.String()
 }
 
-func TestUnitExecutil_Command(t *testing.T) {
+func TestUnitExeczCommand(t *testing.T) {
 	t.Run("Execute successful command and capture stdout", func(t *testing.T) {
-		res := executil.Cmd("echo", "hello world").
+		res := execz.Cmd("echo", "hello world").
 			CaptureStdoutOnly().
 			Run()
 
@@ -44,7 +44,7 @@ func TestUnitExecutil_Command(t *testing.T) {
 
 	t.Run("Set working directory", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		res := executil.Cmd("pwd").
+		res := execz.Cmd("pwd").
 			Dir(tmpDir).
 			CaptureStdoutOnly().
 			Run()
@@ -59,8 +59,8 @@ func TestUnitExecutil_Command(t *testing.T) {
 	})
 
 	t.Run("Set environment variable", func(t *testing.T) {
-		res := executil.Cmd("sh", "-c", "echo $TEST_EXECUTIL_VAR").
-			Env("TEST_EXECUTIL_VAR", "injected_value").
+		res := execz.Cmd("sh", "-c", "echo $TEST_EXECZ_VAR").
+			Env("TEST_EXECZ_VAR", "injected_value").
 			CaptureStdoutOnly().
 			Run()
 
@@ -69,7 +69,7 @@ func TestUnitExecutil_Command(t *testing.T) {
 	})
 
 	t.Run("Capture stderr and non-zero exit code", func(t *testing.T) {
-		res := executil.Cmd("sh", "-c", "echo 'failed task' >&2; exit 42").
+		res := execz.Cmd("sh", "-c", "echo 'failed task' >&2; exit 42").
 			Capture().
 			Run()
 
@@ -82,20 +82,20 @@ func TestUnitExecutil_Command(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 		defer cancel()
 
-		res := executil.Cmd("sleep", "2").Exec(ctx)
+		res := execz.Cmd("sleep", "2").Exec(ctx)
 		require.False(t, res.IsSuccess())
 		require.Error(t, res.Err)
 	})
 
 	t.Run("Success panics on non-zero exit code", func(t *testing.T) {
-		res := executil.Cmd("sh", "-c", "exit 1").Run()
+		res := execz.Cmd("sh", "-c", "exit 1").Run()
 		require.Panics(t, func() {
 			res.Success()
 		})
 	})
 
 	t.Run("Success returns result on exit zero", func(t *testing.T) {
-		res := executil.Cmd("echo", "ok").Run()
+		res := execz.Cmd("echo", "ok").Run()
 		require.NotPanics(t, func() {
 			ret := res.Success()
 			require.Equal(t, res, ret)
@@ -103,32 +103,32 @@ func TestUnitExecutil_Command(t *testing.T) {
 	})
 
 	t.Run("Must panics on command not found", func(t *testing.T) {
-		res := executil.Cmd("non_existent_binary_xyz_123").Run()
+		res := execz.Cmd("non_existent_binary_xyz_123").Run()
 		require.Panics(t, func() {
 			res.Must()
 		})
 	})
 
 	t.Run("ShowCmd prints command to stderr", func(t *testing.T) {
-		t.Setenv(executil.EnvShowCommands, "")
+		t.Setenv(execz.EnvShowCommands, "")
 		out := captureStderr(func() {
-			executil.Cmd("echo", "visible").ShowCmd(true).Run()
+			execz.Cmd("echo", "visible").ShowCmd(true).Run()
 		})
 		require.Contains(t, out, "+ echo visible\n")
 	})
 
 	t.Run("EnvShowCommands automatically enables command printing", func(t *testing.T) {
-		t.Setenv(executil.EnvShowCommands, "1")
+		t.Setenv(execz.EnvShowCommands, "1")
 		out := captureStderr(func() {
-			executil.Cmd("echo", "auto-visible").Run()
+			execz.Cmd("echo", "auto-visible").Run()
 		})
 		require.Contains(t, out, "+ echo auto-visible\n")
 	})
 
 	t.Run("Silent suppresses command printing even if EnvShowCommands is active", func(t *testing.T) {
-		t.Setenv(executil.EnvShowCommands, "1")
+		t.Setenv(execz.EnvShowCommands, "1")
 		out := captureStderr(func() {
-			executil.Cmd("echo", "hidden").Silent().Run()
+			execz.Cmd("echo", "hidden").Silent().Run()
 		})
 		require.NotContains(t, out, "+ echo hidden")
 	})

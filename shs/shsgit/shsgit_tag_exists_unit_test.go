@@ -7,6 +7,7 @@ import (
 	"github.com/infinity6-ai/execllel/execllel"
 	"github.com/infinity6-ai/execllel/procs"
 	shsgit "github.com/infinity6-ai/execllel/shs/shsgit"
+	"github.com/infinity6-ai/execllel/version"
 	"github.com/stretchr/testify/require"
 )
 
@@ -18,11 +19,13 @@ func TestMain(m *testing.M) {
 }
 
 func TestUnitShsgit_TagExists(t *testing.T) {
+	currVersion := version.Version()
+
 	t.Run("Existing tag succeeds on positive check", func(t *testing.T) {
 		runner := execllel.New(t.Context(), execllel.Options{})
 		defer func() { _ = runner.Close() }()
 
-		job := shsgit.TagExists.Cmd(runner, "v0.0.11")
+		job := shsgit.TagExists.Cmd(runner, currVersion)
 		require.NoError(t, job.Wait())
 	})
 
@@ -30,7 +33,7 @@ func TestUnitShsgit_TagExists(t *testing.T) {
 		runner := execllel.New(t.Context(), execllel.Options{})
 		defer func() { _ = runner.Close() }()
 
-		job := shsgit.TagExists.Cmd(runner, "--not", "v0.0.11")
+		job := shsgit.TagExists.Cmd(runner, "--not", currVersion)
 		require.Error(t, job.Wait())
 	})
 
@@ -38,7 +41,7 @@ func TestUnitShsgit_TagExists(t *testing.T) {
 		runner := execllel.New(t.Context(), execllel.Options{})
 		defer func() { _ = runner.Close() }()
 
-		job := shsgit.TagExists.Cmd(runner, "-n", "v0.0.11")
+		job := shsgit.TagExists.Cmd(runner, "-n", currVersion)
 		require.Error(t, job.Wait())
 	})
 
@@ -78,7 +81,7 @@ func TestUnitShsgit_TagExists(t *testing.T) {
 		runner := execllel.New(t.Context(), execllel.Options{})
 		defer func() { _ = runner.Close() }()
 
-		job := shsgit.TagExists.Cmd(runner, "--unknown-flag", "v0.0.11")
+		job := shsgit.TagExists.Cmd(runner, "--unknown-flag", currVersion)
 		require.Error(t, job.Wait())
 	})
 

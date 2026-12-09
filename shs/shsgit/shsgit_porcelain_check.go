@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/infinity6-ai/execllel/internal/executil"
+	"github.com/infinity6-ai/execllel/execz"
 	"github.com/infinity6-ai/execllel/must"
 	"github.com/infinity6-ai/execllel/procs"
 	"github.com/spf13/pflag"
@@ -25,7 +25,7 @@ var (
 				targetDir = fs.Arg(0)
 			}
 
-			cmd := executil.Cmd("git", "status", "--porcelain").Capture()
+			cmd := execz.Cmd("git", "status", "--porcelain").Capture()
 			if targetDir != "" {
 				cmd.Dir(targetDir)
 			}
