@@ -13,6 +13,7 @@ import (
 	"github.com/infinity6-ai/execllel/pipellel"
 	"github.com/infinity6-ai/execllel/pipellel/pipellelcmd"
 	"github.com/infinity6-ai/execllel/procs"
+	"github.com/infinity6-ai/execllel/shs"
 	"github.com/infinity6-ai/execllel/shs/shsgit"
 	"github.com/infinity6-ai/execllel/shs/shsos"
 	"github.com/infinity6-ai/execllel/version"
@@ -57,7 +58,7 @@ var (
 )
 
 func main() {
-	if procs.Init() {
+	if shs.Init() {
 		return
 	}
 	defer execllel.CatchAndExit()
