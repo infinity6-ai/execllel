@@ -20,6 +20,7 @@ func TestUnitShs_Register(t *testing.T) {
 			"shs/os/cp.llel",
 			"shs/os/mv.llel",
 			"shs/os/clean.llel",
+			"shs/os/chmod.llel",
 		}
 		for _, name := range osProcs {
 			require.True(t, procs.Has(name), "expected proc %q to be registered", name)
@@ -47,6 +48,7 @@ func TestUnitShs_Register(t *testing.T) {
 			"shs/os/cp.llel",
 			"shs/os/mv.llel",
 			"shs/os/clean.llel",
+			"shs/os/chmod.llel",
 			"shs/git/tag-exists.llel",
 			"shs/git/porcelain-check.llel",
 			"shs/git/upstream-check.llel",

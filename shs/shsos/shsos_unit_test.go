@@ -149,6 +149,28 @@ func TestUnitShsos_Cp(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "sub-file", string(data))
 	})
+
+	t.Run("shsos.Cp.Cmd preserves permissions when overwriting existing file", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		src := filepath.Join(tmpDir, "executable.sh")
+		dst := filepath.Join(tmpDir, "target.sh")
+
+		require.NoError(t, os.WriteFile(src, []byte("#!/bin/sh\necho hi"), 0755))
+		require.NoError(t, os.WriteFile(dst, []byte("old-content"), 0644))
+
+		runner := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = runner.Close() }()
+
+		shsos.Cp.Cmd(runner, src, dst).MustWait()
+
+		data, err := os.ReadFile(dst)
+		require.NoError(t, err)
+		require.Equal(t, "#!/bin/sh\necho hi", string(data))
+
+		info, err := os.Stat(dst)
+		require.NoError(t, err)
+		require.Equal(t, os.FileMode(0755), info.Mode().Perm())
+	})
 }
 
 func TestUnitShsos_Mv(t *testing.T) {

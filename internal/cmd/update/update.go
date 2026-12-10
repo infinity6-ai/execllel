@@ -263,6 +263,14 @@ func ApplyUpdate(targetPath string, newBinary []byte) error {
 
 	dir := filepath.Dir(realPath)
 
+	targetPerm := os.FileMode(0755)
+	if info, err := os.Stat(realPath); err == nil {
+		perm := info.Mode().Perm()
+		if perm&0100 != 0 {
+			targetPerm = perm
+		}
+	}
+
 	// Windows locks running executables against write, but allows rename
 	if runtime.GOOS == "windows" {
 		oldPath := realPath + ".old"
@@ -272,7 +280,7 @@ func ApplyUpdate(targetPath string, newBinary []byte) error {
 		if err := os.Rename(realPath, oldPath); err != nil {
 			return fmt.Errorf("failed to rename existing binary on Windows: %w", err)
 		}
-		if err := os.WriteFile(realPath, newBinary, 0755); err != nil {
+		if err := os.WriteFile(realPath, newBinary, targetPerm); err != nil {
 			if restoreErr := os.Rename(oldPath, realPath); restoreErr != nil {
 				return fmt.Errorf("failed to write updated binary (%w) and failed to restore original binary: %v", err, restoreErr)
 			}
@@ -284,7 +292,7 @@ func ApplyUpdate(targetPath string, newBinary []byte) error {
 		return nil
 	}
 
-	// Unix atomic replacement: write temp file in same directory, chmod 0755, and atomic os.Rename
+	// Unix atomic replacement: write temp file in same directory, chmod with target permissions, and atomic os.Rename
 	tmpFile, err := os.CreateTemp(dir, "execllel-update-*")
 	if err != nil {
 		return fmt.Errorf("failed to create temp file in %s (check write permissions): %w", dir, err)
@@ -300,7 +308,7 @@ func ApplyUpdate(targetPath string, newBinary []byte) error {
 	if _, err := tmpFile.Write(newBinary); err != nil {
 		return fmt.Errorf("failed to write new binary to temp file: %w", err)
 	}
-	if err := tmpFile.Chmod(0755); err != nil {
+	if err := tmpFile.Chmod(targetPerm); err != nil {
 		return fmt.Errorf("failed to set executable permissions: %w", err)
 	}
 	if err := tmpFile.Close(); err != nil {

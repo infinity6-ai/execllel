@@ -94,22 +94,26 @@ func copyFile(src, dst string, mode os.FileMode) error {
 	if _, err := io.Copy(out, in); err != nil {
 		return fmt.Errorf("failed to copy data from %s to %s: %w", src, dst, err)
 	}
+
+	if err := out.Chmod(mode.Perm()); err != nil {
+		return fmt.Errorf("failed to chmod destination file %s: %w", dst, err)
+	}
 	return nil
 }
 
 func copyDir(src, dst string) error {
 	srcInfo, err := os.Stat(src)
 	if err != nil {
-		return err
+		return fmt.Errorf("shs/os/cp: failed to stat source directory %s: %w", src, err)
 	}
 
-	if err := os.MkdirAll(dst, srcInfo.Mode()); err != nil {
-		return err
+	if err := os.MkdirAll(dst, 0755); err != nil {
+		return fmt.Errorf("shs/os/cp: failed to create destination directory %s: %w", dst, err)
 	}
 
 	entries, err := os.ReadDir(src)
 	if err != nil {
-		return err
+		return fmt.Errorf("shs/os/cp: failed to read source directory %s: %w", src, err)
 	}
 
 	for _, entry := range entries {
@@ -123,12 +127,16 @@ func copyDir(src, dst string) error {
 		} else {
 			info, err := entry.Info()
 			if err != nil {
-				return err
+				return fmt.Errorf("shs/os/cp: failed to stat %s: %w", srcPath, err)
 			}
 			if err := copyFile(srcPath, dstPath, info.Mode()); err != nil {
 				return err
 			}
 		}
+	}
+
+	if err := os.Chmod(dst, srcInfo.Mode().Perm()); err != nil {
+		return fmt.Errorf("shs/os/cp: failed to chmod destination directory %s: %w", dst, err)
 	}
 	return nil
 }

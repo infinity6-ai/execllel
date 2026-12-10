@@ -8,4 +8,5 @@ func Register() {
 	_ = Cp
 	_ = Mv
 	_ = Clean
+	_ = Chmod
 }

@@ -202,6 +202,26 @@ func TestUnitApplyUpdate(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, newContent, readReal)
 	})
+
+	t.Run("Preserves custom permissions of existing binary", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		targetBinary := filepath.Join(tmpDir, "execllel-custom")
+
+		require.NoError(t, os.WriteFile(targetBinary, []byte("v0"), 0700))
+
+		newContent := []byte("v1-updated")
+		require.NoError(t, update.ApplyUpdate(targetBinary, newContent))
+
+		readBytes, err := os.ReadFile(targetBinary)
+		require.NoError(t, err)
+		require.Equal(t, newContent, readBytes)
+
+		info, err := os.Stat(targetBinary)
+		require.NoError(t, err)
+		if runtime.GOOS != "windows" {
+			require.Equal(t, os.FileMode(0700), info.Mode().Perm())
+		}
+	})
 }
 
 func TestUnitUpdateCommand_CLI(t *testing.T) {
