@@ -263,12 +263,9 @@ func ApplyUpdate(targetPath string, newBinary []byte) error {
 
 	dir := filepath.Dir(realPath)
 
-	targetPerm := os.FileMode(0755)
+	targetPerm := os.ModePerm
 	if info, err := os.Stat(realPath); err == nil {
-		perm := info.Mode().Perm()
-		if perm&0100 != 0 {
-			targetPerm = perm
-		}
+		targetPerm = info.Mode().Perm()
 	}
 
 	// Windows locks running executables against write, but allows rename

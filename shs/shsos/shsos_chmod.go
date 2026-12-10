@@ -127,7 +127,10 @@ func parseModeModifier(modeStr string) (func(os.FileMode) os.FileMode, error) {
 
 		var whoMask os.FileMode
 		var applyU, applyG, applyO bool
-		if whoStr == "" || strings.ContainsRune(whoStr, 'a') {
+		if whoStr == "" {
+			applyU, applyG, applyO = true, true, true
+			whoMask = 0777 &^ getProcessUmask()
+		} else if strings.ContainsRune(whoStr, 'a') {
 			applyU, applyG, applyO = true, true, true
 			whoMask = 0777
 		} else {
@@ -184,6 +187,10 @@ func parseModeModifier(modeStr string) (func(os.FileMode) os.FileMode, error) {
 			default:
 				return nil, fmt.Errorf("shs/os/chmod: invalid permission %q in mode %q", string(ch), modeStr)
 			}
+		}
+
+		if whoStr == "" {
+			permBits &^= getProcessUmask()
 		}
 
 		switch op {

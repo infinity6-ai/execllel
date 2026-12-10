@@ -123,6 +123,21 @@ func TestUnitShsos_Chmod(t *testing.T) {
 		})
 	})
 
+	t.Run("Symbolic +w does not grant write to other", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		testFile := filepath.Join(tmpDir, "nowrite.txt")
+		require.NoError(t, os.WriteFile(testFile, []byte("content"), 0644))
+
+		runner := execllel.New(t.Context(), execllel.Options{})
+		defer func() { _ = runner.Close() }()
+
+		shsos.Chmod.Cmd(runner, "+w", testFile).MustWait()
+
+		info, err := os.Stat(testFile)
+		require.NoError(t, err)
+		require.Equal(t, os.FileMode(0), info.Mode().Perm()&0002)
+	})
+
 	t.Run("Invalid mode returns error", func(t *testing.T) {
 		check(t, testScenario{
 			initialMode: 0644,

@@ -31,9 +31,9 @@ var Mkdir = procs.Register(&procs.Proc{
 		for _, target := range targets {
 			var err error
 			if parents {
-				err = os.MkdirAll(target, 0755)
+				err = os.MkdirAll(target, os.ModePerm)
 			} else {
-				err = os.Mkdir(target, 0755)
+				err = os.Mkdir(target, os.ModePerm)
 			}
 			if err != nil {
 				return fmt.Errorf("shs/os/mkdir: failed to create directory %s: %w", target, err)

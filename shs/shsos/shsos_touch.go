@@ -27,9 +27,9 @@ var Touch = procs.Register(&procs.Proc{
 				}
 			} else if os.IsNotExist(err) {
 				if dir := filepath.Dir(target); dir != "." && dir != "" {
-					_ = os.MkdirAll(dir, 0755)
+					_ = os.MkdirAll(dir, os.ModePerm)
 				}
-				f, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY, 0644)
+				f, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY, 0666)
 				if err != nil {
 					return fmt.Errorf("shs/os/touch: failed to create %s: %w", target, err)
 				}
