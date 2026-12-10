@@ -5,4 +5,5 @@ func Register() {
 	_ = TagExists
 	_ = PorcelainCheck
 	_ = UpstreamCheck
+	_ = Release
 }
