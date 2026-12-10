@@ -26,6 +26,7 @@ var (
 			draft := fs.BoolP("draft", "d", false, "Save the release as a draft")
 			prerelease := fs.BoolP("prerelease", "p", false, "Mark the release as a prerelease")
 			clobber := fs.Bool("clobber", true, "Overwrite existing assets of the same name")
+			targetBranch := fs.String("target", "", "Target branch or commit SHA (used if tag does not exist)")
 
 			must.Must(fs.Parse(os.Args[1:]))
 
@@ -95,6 +96,9 @@ var (
 				if *prerelease {
 					createArgs = append(createArgs, "--prerelease")
 				}
+				if *targetBranch != "" {
+					createArgs = append(createArgs, "--target", *targetBranch)
+				}
 				createArgs = append(createArgs, files...)
 
 				createCmd := execz.Cmd("gh", createArgs...).Capture()
@@ -109,7 +113,32 @@ var (
 				return
 			}
 
-			// 3. Release already exists: upload files if any
+			// 3. Release already exists: update metadata if specified
+			if *title != "" || *notes != "" || *notesFile != "" {
+				editArgs := []string{"release", "edit", tag}
+				if *repo != "" {
+					editArgs = append(editArgs, "-R", *repo)
+				}
+				if *title != "" {
+					editArgs = append(editArgs, "--title", *title)
+				}
+				if *notes != "" {
+					editArgs = append(editArgs, "--notes", *notes)
+				}
+				if *notesFile != "" {
+					editArgs = append(editArgs, "--notes-file", *notesFile)
+				}
+				if *prerelease {
+					editArgs = append(editArgs, "--prerelease")
+				}
+				editCmd := execz.Cmd("gh", editArgs...).Capture()
+				if targetDir != "" {
+					editCmd.Dir(targetDir)
+				}
+				_ = editCmd.Run()
+			}
+
+			// 4. Upload files if any
 			if len(files) > 0 {
 				uploadArgs := []string{"release", "upload", tag}
 				if *repo != "" {
