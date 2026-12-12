@@ -6,6 +6,7 @@ import (
 	"github.com/infinity6-ai/execllel/procs"
 	"github.com/infinity6-ai/execllel/shs"
 	"github.com/infinity6-ai/execllel/shs/shsgit"
+	"github.com/infinity6-ai/execllel/shs/shsgo"
 	"github.com/infinity6-ai/execllel/shs/shsos"
 	"github.com/stretchr/testify/require"
 )
@@ -39,6 +40,16 @@ func TestUnitShs_Register(t *testing.T) {
 		}
 	})
 
+	t.Run("shsgo.Register registers go procs", func(t *testing.T) {
+		shsgo.Register()
+		goProcs := []string{
+			"shs/go/work-init.llel",
+		}
+		for _, name := range goProcs {
+			require.True(t, procs.Has(name), "expected proc %q to be registered", name)
+		}
+	})
+
 	t.Run("shs.Register registers all procs", func(t *testing.T) {
 		shs.Register()
 		allProcs := []string{
@@ -52,6 +63,7 @@ func TestUnitShs_Register(t *testing.T) {
 			"shs/git/tag-exists.llel",
 			"shs/git/porcelain-check.llel",
 			"shs/git/upstream-check.llel",
+			"shs/go/work-init.llel",
 		}
 		for _, name := range allProcs {
 			require.True(t, procs.Has(name), "expected proc %q to be registered", name)

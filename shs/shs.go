@@ -3,13 +3,15 @@ package shs
 import (
 	"github.com/infinity6-ai/execllel/procs"
 	"github.com/infinity6-ai/execllel/shs/shsgit"
+	"github.com/infinity6-ai/execllel/shs/shsgo"
 	"github.com/infinity6-ai/execllel/shs/shsos"
 )
 
-// Register ensures that all virtual procs across the shs suite (shsos, shsgit) are registered.
+// Register ensures that all virtual procs across the shs suite (shsos, shsgit, shsgo) are registered.
 func Register() {
 	shsos.Register()
 	shsgit.Register()
+	shsgo.Register()
 }
 
 // Init registers all shs virtual procs and runs procs.Init().
