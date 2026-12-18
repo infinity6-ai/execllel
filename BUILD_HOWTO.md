@@ -61,9 +61,9 @@ my-repo/
         ├── dist/              # Distribution and archive packaging logic
         │   ├── dist.go
         │   └── dist_unit_test.go
-        ├── ghpages/           # GitHub Pages publisher logic
-        │   ├── ghpages.go
-        │   └── ...
+        ├── ghrelease/         # GitHub Releases publisher logic
+        │   ├── ghrelease.go
+        │   └── ghrelease_unit_test.go
         └── versioninc/        # Automated SemVer bumper logic
             ├── versioninc.go
             └── versioninc_unit_test.go

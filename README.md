@@ -1,7 +1,7 @@
 # execllel
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/infinity6-ai/execllel.svg)](https://pkg.go.dev/github.com/infinity6-ai/execllel)
-[![Release](https://img.shields.io/github/v/release/infinity6-ai/execllel?include_prereleases&style=flat-square)](https://infinity6-ai.github.io/execllel/)
+[![Release](https://img.shields.io/github/v/release/infinity6-ai/execllel?include_prereleases&style=flat-square)](https://github.com/infinity6-ai/execllel/releases)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat-square)](LICENSE.md)
 
 `execllel` is a lightweight, high-performance Go library and CLI tool for orchestrating parallel and DAG-dependent process execution with real-time streaming, process group signal handling, task planning, and built-in self-updating.
@@ -25,32 +25,32 @@
 Install the latest stable release to `/usr/local/bin` (or `~/.local/bin`):
 
 ```bash
-curl -sSL https://infinity6-ai.github.io/execllel/install.sh | bash
+curl -sSL https://raw.githubusercontent.com/infinity6-ai/execllel/main/install.sh | bash
 ```
 
 To install the bleeding-edge build from the `edge` channel:
 
 ```bash
-curl -sSL https://infinity6-ai.github.io/execllel/install.sh | CHANNEL=edge bash
+curl -sSL https://raw.githubusercontent.com/infinity6-ai/execllel/main/install.sh | CHANNEL=edge bash
 ```
 
 Custom installation directory:
 
 ```bash
-curl -sSL https://infinity6-ai.github.io/execllel/install.sh | BIN_DIR=$HOME/bin bash
+curl -sSL https://raw.githubusercontent.com/infinity6-ai/execllel/main/install.sh | BIN_DIR=$HOME/bin bash
 ```
 
 ### Precompiled Binaries
 
-Download standalone `.tar.gz` archives, Base64 payloads, or SHA-256 checksums directly from GitHub Pages:
+Download standalone `.tar.gz` archives, Base64 payloads, or SHA-256 checksums directly from GitHub Releases:
 
 | Platform | Architecture | Channel: `latest` | Channel: `edge` |
 |---|---|---|---|
-| **Linux** | `amd64` | [Download](https://infinity6-ai.github.io/execllel/release/latest/execllel-linux-amd64.tar.gz) | [Download](https://infinity6-ai.github.io/execllel/release/edge/execllel-linux-amd64.tar.gz) |
-| **Linux** | `arm64` | [Download](https://infinity6-ai.github.io/execllel/release/latest/execllel-linux-arm64.tar.gz) | [Download](https://infinity6-ai.github.io/execllel/release/edge/execllel-linux-arm64.tar.gz) |
-| **macOS** | Apple Silicon (`arm64`) | [Download](https://infinity6-ai.github.io/execllel/release/latest/execllel-darwin-arm64.tar.gz) | [Download](https://infinity6-ai.github.io/execllel/release/edge/execllel-darwin-arm64.tar.gz) |
-| **macOS** | Intel (`amd64`) | [Download](https://infinity6-ai.github.io/execllel/release/latest/execllel-darwin-amd64.tar.gz) | [Download](https://infinity6-ai.github.io/execllel/release/edge/execllel-darwin-amd64.tar.gz) |
-| **Windows** | `amd64` | [Download](https://infinity6-ai.github.io/execllel/release/latest/execllel-windows-amd64.exe.tar.gz) | [Download](https://infinity6-ai.github.io/execllel/release/edge/execllel-windows-amd64.exe.tar.gz) |
+| **Linux** | `amd64` | [Download](https://github.com/infinity6-ai/execllel/releases/latest/download/execllel-linux-amd64.tar.gz) | [Download](https://github.com/infinity6-ai/execllel/releases/download/edge/execllel-linux-amd64.tar.gz) |
+| **Linux** | `arm64` | [Download](https://github.com/infinity6-ai/execllel/releases/latest/download/execllel-linux-arm64.tar.gz) | [Download](https://github.com/infinity6-ai/execllel/releases/download/edge/execllel-linux-arm64.tar.gz) |
+| **macOS** | Apple Silicon (`arm64`) | [Download](https://github.com/infinity6-ai/execllel/releases/latest/download/execllel-darwin-arm64.tar.gz) | [Download](https://github.com/infinity6-ai/execllel/releases/download/edge/execllel-darwin-arm64.tar.gz) |
+| **macOS** | Intel (`amd64`) | [Download](https://github.com/infinity6-ai/execllel/releases/latest/download/execllel-darwin-amd64.tar.gz) | [Download](https://github.com/infinity6-ai/execllel/releases/download/edge/execllel-darwin-amd64.tar.gz) |
+| **Windows** | `amd64` | [Download](https://github.com/infinity6-ai/execllel/releases/latest/download/execllel-windows-amd64.exe.tar.gz) | [Download](https://github.com/infinity6-ai/execllel/releases/download/edge/execllel-windows-amd64.exe.tar.gz) |
 
 ### Via Go
 
@@ -277,10 +277,10 @@ The repository includes a self-contained build tool powered by `pipellel`:
 ./build.sh version-inc
 
 # Full automated release lifecycle
-# (check -> verify -> compile -> dist -> tag -> push latest)
+# (check -> verify -> compile -> dist -> tag -> GitHub Releases latest & edge)
 ./build.sh release do
 
-# Publish edge or latest to orphaned gh-pages
+# Publish versioned release and edge to GitHub Releases
 ./build.sh release push [--push-latest]
 ```
 

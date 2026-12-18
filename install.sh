@@ -3,11 +3,11 @@ set -e
 
 # execllel installer script
 # Usage:
-#   curl -sSL https://infinity6-ai.github.io/execllel/install.sh | bash
-#   curl -sSL https://infinity6-ai.github.io/execllel/install.sh | CHANNEL=edge bash
+#   curl -sSL https://raw.githubusercontent.com/infinity6-ai/execllel/main/install.sh | bash
+#   curl -sSL https://raw.githubusercontent.com/infinity6-ai/execllel/main/install.sh | CHANNEL=edge bash
 
 REPO="infinity6-ai/execllel"
-BASE_URL="https://infinity6-ai.github.io/execllel"
+DEFAULT_RELEASES_URL="https://github.com/${REPO}/releases"
 CHANNEL="${CHANNEL:-latest}"
 
 # Color codes
@@ -65,7 +65,21 @@ if [ "$OS" = "windows" ]; then
   PACKAGE_NAME="${PACKAGE_NAME}.exe"
 fi
 ARCHIVE_NAME="${PACKAGE_NAME}.tar.gz"
-DOWNLOAD_URL="${BASE_URL}/release/${CHANNEL}/${ARCHIVE_NAME}"
+
+if [ -n "${EXECLLEL_UPDATE_URL:-}" ]; then
+  DOWNLOAD_URL="${EXECLLEL_UPDATE_URL}/${CHANNEL}/${ARCHIVE_NAME}"
+elif [ "$CHANNEL" = "latest" ] || [ -z "$CHANNEL" ]; then
+  DOWNLOAD_URL="${DEFAULT_RELEASES_URL}/latest/download/${ARCHIVE_NAME}"
+elif [ "$CHANNEL" = "edge" ]; then
+  DOWNLOAD_URL="${DEFAULT_RELEASES_URL}/download/edge/${ARCHIVE_NAME}"
+else
+  tag="$CHANNEL"
+  case "$tag" in
+    v*) ;;
+    *) tag="v${tag}" ;;
+  esac
+  DOWNLOAD_URL="${DEFAULT_RELEASES_URL}/download/${tag}/${ARCHIVE_NAME}"
+fi
 
 info "Detected platform: ${OS}/${ARCH} (channel: ${CHANNEL})"
 info "Downloading ${DOWNLOAD_URL}..."

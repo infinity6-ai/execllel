@@ -20,8 +20,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// DefaultBaseURL is the official distribution URL hosted on GitHub Pages.
-const DefaultBaseURL = "https://infinity6-ai.github.io/execllel"
+// DefaultBaseURL is the official distribution URL hosted on GitHub Releases.
+const DefaultBaseURL = "https://github.com/infinity6-ai/execllel/releases"
 
 // GetBaseURL returns the update base URL, checking EXECLLEL_UPDATE_URL environment override first.
 func GetBaseURL() string {
@@ -29,6 +29,25 @@ func GetBaseURL() string {
 		return strings.TrimRight(env, "/")
 	}
 	return DefaultBaseURL
+}
+
+// ResolveAssetURL resolves the download URL for a given release channel or version and filename.
+func ResolveAssetURL(baseURL, channel, filename string) string {
+	baseURL = strings.TrimRight(baseURL, "/")
+	if strings.Contains(baseURL, "github.com") && strings.HasSuffix(baseURL, "/releases") {
+		if channel == "latest" || channel == "" {
+			return fmt.Sprintf("%s/latest/download/%s", baseURL, filename)
+		}
+		if channel == "edge" {
+			return fmt.Sprintf("%s/download/edge/%s", baseURL, filename)
+		}
+		tag := channel
+		if !strings.HasPrefix(strings.ToLower(tag), "v") {
+			tag = "v" + tag
+		}
+		return fmt.Sprintf("%s/download/%s/%s", baseURL, tag, filename)
+	}
+	return fmt.Sprintf("%s/release/%s/%s", baseURL, channel, filename)
 }
 
 // Prepare registers the update command tree under the given parent command.
@@ -147,7 +166,7 @@ func FetchRemoteVersion(ctx context.Context, client *http.Client, baseURL, chann
 		client = http.DefaultClient
 	}
 
-	url := fmt.Sprintf("%s/release/%s/version.txt", baseURL, channel)
+	url := ResolveAssetURL(baseURL, channel, "version.txt")
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", fmt.Errorf("failed to build version request for %s: %w", url, err)
@@ -187,7 +206,7 @@ func DownloadAndExtractBinary(ctx context.Context, client *http.Client, baseURL,
 		binName += ".exe"
 	}
 	base64FileName := binName + ".tar.gz.base64.txt"
-	url := fmt.Sprintf("%s/release/%s/%s", baseURL, channel, base64FileName)
+	url := ResolveAssetURL(baseURL, channel, base64FileName)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

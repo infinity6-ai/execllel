@@ -6,7 +6,7 @@ import (
 	"os"
 
 	"github.com/infinity6-ai/execllel/_build/internal/dist"
-	"github.com/infinity6-ai/execllel/_build/internal/ghpages"
+	"github.com/infinity6-ai/execllel/_build/internal/ghrelease"
 	"github.com/infinity6-ai/execllel/_build/internal/versioninc"
 	"github.com/infinity6-ai/execllel/execllel"
 	"github.com/infinity6-ai/execllel/must"
@@ -38,22 +38,22 @@ var (
 		return nil
 	})
 
-	ghpagesProc = procs.New("ghpages.llel", must.Catch(func() {
-		fs := pflag.NewFlagSet("ghpages", pflag.ContinueOnError)
-		pushLatest := fs.BoolP("push-latest", "l", false, "Publish to latest release channel as well as edge")
+	ghreleaseProc = procs.New("ghrelease.llel", must.Catch(func() {
+		fs := pflag.NewFlagSet("ghrelease", pflag.ContinueOnError)
+		pushLatest := fs.BoolP("push-latest", "l", false, "Publish versioned release to GitHub Releases as well as edge")
 		must.Must(fs.Parse(os.Args[1:]))
 
-		channels := []string{"edge"}
-		if *pushLatest {
-			channels = append(channels, "latest")
+		opts := ghrelease.Options{
+			RepoDir: ".",
+			DistDir: "target/dist",
+			Version: version.Version(),
+			DryRun:  os.Getenv("EXECLLEL_PUSH_DRY_RUN") == "1",
 		}
 
-		must.Must(ghpages.Publish(ghpages.Options{
-			DistDir:  "target/dist",
-			Version:  version.Version(),
-			Channels: channels,
-			DryRun:   os.Getenv("EXECLLEL_PUSH_DRY_RUN") == "1",
-		}))
+		if *pushLatest {
+			must.Must(ghrelease.Publish(opts))
+		}
+		must.Must(ghrelease.PublishEdge(opts))
 	}))
 )
 
@@ -207,10 +207,15 @@ func main() {
 		// 2. Delete all matching tags on remote origin in ONE command (ignoring errors if not found)
 		remoteArgs := append([]string{"push", "origin", "--delete"}, allTargetTags...)
 		r.Cmd("id:drop-remote", append([]string{"git"}, remoteArgs...)...).WithIgnoreError().MustWait()
+
+		// 3. Delete GitHub Releases for all matching tags
+		for _, ver := range allTargetTags {
+			_ = ghrelease.Drop(".", ver)
+		}
 	}).WithArgs(&releaseDropArgs, pipellelcmd.MinimumNArgs(1)).
 		WithGroup(releaseGroup).
 		WithCmd("drop").
-		WithDesc("Delete release tags locally and on remote origin (requires <version>...)")
+		WithDesc("Delete release tags locally, on remote origin, and on GitHub Releases (requires <version>...)")
 
 	// Pre-flight check: validates clean git status, upstream tracking, and tag absence
 	releaseCheck := hub.PipeV("release-check", func(ctx context.Context, r *execllel.Runner) {
@@ -226,11 +231,11 @@ func main() {
 		if pushLatest {
 			args = append(args, "--push-latest")
 		}
-		ghpagesProc.Cmd(r, args...).MustWait()
+		ghreleaseProc.Cmd(r, args...).MustWait()
 	}).DependsOn(distPipe).WithGroup(releaseGroup).WithCmd("push").
-		WithDesc("Publish distribution artifacts to orphaned gh-pages branch (edge by default)").
+		WithDesc("Publish distribution artifacts to GitHub Releases (edge by default)").
 		WithFlags(func(flags *pflag.FlagSet) {
-			flags.BoolVarP(&pushLatest, "push-latest", "l", false, "Also publish artifacts to the 'latest' release channel")
+			flags.BoolVarP(&pushLatest, "push-latest", "l", false, "Also publish artifacts to the versioned release channel")
 		})
 
 	// release-dist guarantees dist is only built AFTER release-check passes
@@ -257,11 +262,11 @@ func main() {
 	}).DependsOn(releaseDist).WithGroup(releaseGroup).WithCmd("tag").
 		WithDesc("Create and push Git release tag after pre-flight check and packaging")
 
-	// Full release lifecycle: check -> verify -> compile -> dist -> tag -> push (edge + latest)
+	// Full release lifecycle: check -> verify -> compile -> dist -> tag -> push (versioned release + edge)
 	hub.PipeV("release-do", func(ctx context.Context, r *execllel.Runner) {
-		ghpagesProc.Cmd(r, "id:release-push", "--push-latest").MustWait()
+		ghreleaseProc.Cmd(r, "id:release-push", "--push-latest").MustWait()
 	}).DependsOn(releaseTag).WithGroup(releaseGroup).WithCmd("do").
-		WithDesc("Full release lifecycle (check -> verify -> compile -> dist -> tag -> push latest)")
+		WithDesc("Full release lifecycle (check -> verify -> compile -> dist -> tag -> GitHub Releases latest & edge)")
 
 	// 11. All: complete build lifecycle (clean -> tidy -> verify -> build -> compile -> dist)
 	hub.Pipes("all", build, distPipe).WithDesc("Execute full build lifecycle (clean, tidy, verify, build, dist)")
