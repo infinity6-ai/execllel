@@ -117,6 +117,17 @@ func GetGitCommit(repoDir string) string {
 	return strings.TrimSpace(res.StdoutString())
 }
 
+// EdgeVersion formats an edge version string given a base version and git commit hash.
+func EdgeVersion(ver, commit string) string {
+	if strings.Contains(ver, "edge") {
+		return ver
+	}
+	if commit != "" && commit != "unknown" {
+		return fmt.Sprintf("%s-edge.%s", ver, commit)
+	}
+	return fmt.Sprintf("%s-edge", ver)
+}
+
 // PublishEdge creates or updates the eternal "edge" GitHub Pre-release.
 func PublishEdge(opts Options) error {
 	if opts.RepoDir == "" {
@@ -130,15 +141,7 @@ func PublishEdge(opts Options) error {
 	}
 
 	commit := GetGitCommit(opts.RepoDir)
-	
-	edgeVer := opts.Version
-	if !strings.Contains(edgeVer, "edge") {
-		if commit != "" {
-			edgeVer = fmt.Sprintf("%s-edge.%s", opts.Version, commit)
-		} else {
-			edgeVer = fmt.Sprintf("%s-edge", opts.Version)
-		}
-	}
+	edgeVer := EdgeVersion(opts.Version, commit)
 
 	edgeNotes := "Continuous development build from main"
 	if commit != "" {

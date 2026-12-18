@@ -277,11 +277,24 @@ The repository includes a self-contained build tool powered by `pipellel`:
 ./build.sh version-inc
 
 # Full automated release lifecycle
-# (check -> verify -> compile -> dist -> tag -> GitHub Releases latest & edge)
+# (check -> tag & push -> GitHub Releases latest & edge)
 ./build.sh release do
 
-# Publish versioned release and edge to GitHub Releases
-./build.sh release push [--push-latest]
+# Build and publish rolling edge pre-release with commit hash to GitHub Releases
+./build.sh release edge
+
+# Publish versioned release to GitHub Releases
+./build.sh release github
+
+# Check if release tag exists / does not exist
+./build.sh release exists [tag]
+./build.sh release not-exists [tag]
+
+# Pre-flight release checks (clean working tree, synced upstream, tag absence)
+./build.sh release check
+
+# Drop release tags locally, on remote, and on GitHub Releases
+./build.sh release drop <version>...
 ```
 
 ---

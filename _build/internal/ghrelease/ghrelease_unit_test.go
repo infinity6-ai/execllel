@@ -178,6 +178,45 @@ func TestUnitGhrelease_PublishEdge_DryRun(t *testing.T) {
 	})
 }
 
+func TestUnitGhrelease_EdgeVersion(t *testing.T) {
+	t.Parallel()
+	type testScenario struct {
+		ver    string
+		commit string
+		want   string
+	}
+
+	check := func(t *testing.T, s testScenario) {
+		t.Helper()
+		got := ghrelease.EdgeVersion(s.ver, s.commit)
+		require.Equal(t, s.want, got)
+	}
+
+	t.Run("Base version with commit formats edge version", func(t *testing.T) {
+		check(t, testScenario{
+			ver:    "v0.1.0",
+			commit: "abc1234",
+			want:   "v0.1.0-edge.abc1234",
+		})
+	})
+
+	t.Run("Base version without commit formats edge version without dot", func(t *testing.T) {
+		check(t, testScenario{
+			ver:    "v0.1.0",
+			commit: "",
+			want:   "v0.1.0-edge",
+		})
+	})
+
+	t.Run("Version already containing edge is preserved", func(t *testing.T) {
+		check(t, testScenario{
+			ver:    "v0.1.0-edge.def5678",
+			commit: "ignored",
+			want:   "v0.1.0-edge.def5678",
+		})
+	})
+}
+
 func TestUnitGhrelease_GetGitCommit(t *testing.T) {
 	t.Parallel()
 	type testScenario struct {

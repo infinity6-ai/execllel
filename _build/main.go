@@ -37,25 +37,15 @@ var (
 		}
 		return nil
 	})
-
-	ghreleaseProc = procs.New("ghrelease.llel", must.Catch(func() {
-		fs := pflag.NewFlagSet("ghrelease", pflag.ContinueOnError)
-		pushLatest := fs.BoolP("push-latest", "l", false, "Publish versioned release to GitHub Releases as well as edge")
-		must.Must(fs.Parse(os.Args[1:]))
-
-		opts := ghrelease.Options{
-			RepoDir: ".",
-			DistDir: "target/dist",
-			Version: version.Version(),
-			DryRun:  os.Getenv("EXECLLEL_PUSH_DRY_RUN") == "1",
-		}
-
-		if *pushLatest {
-			must.Must(ghrelease.Publish(opts))
-		}
-		must.Must(ghrelease.PublishEdge(opts))
-	}))
 )
+
+func compileLdflags(ver string) string {
+	flags := "-s -w"
+	if ver != "" {
+		flags += fmt.Sprintf(" -X github.com/infinity6-ai/execllel/version.customVersion=%s", ver)
+	}
+	return "-ldflags=" + flags
+}
 
 func main() {
 	if shs.Init() {
@@ -115,9 +105,14 @@ func main() {
 	// 7. Verify: runs test (which checks both vet and unit tests)
 	verify := hub.Pipes("verify", test).WithDesc("Run verification suite (go vet and unit tests in parallel)")
 
+	// Helper to resolve ldflags, checking EXECLLEL_BUILD_VERSION first
+	getBuildLdflags := func() string {
+		return compileLdflags(os.Getenv("EXECLLEL_BUILD_VERSION"))
+	}
+
 	// 7. Build local binary (depends on verify)
 	build := hub.PipeV("build", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:build", "CGO_ENABLED=0", "go", "build", "-ldflags=-s -w", "-o", "target/bin/execllel", ".").MustWait()
+		r.Cmd("id:build", "CGO_ENABLED=0", "go", "build", getBuildLdflags(), "-o", "target/bin/execllel", ".").MustWait()
 	}).DependsOn(verify).WithDesc("Compile local execllel binary into target/bin/")
 
 	// 8. Compile subgroup: cross-compilation targets
@@ -126,29 +121,29 @@ func main() {
 	windowsGroup := compileGroup.SubGroup("windows", "Windows cross-compilation targets")
 
 	compileLinuxAmd64 := hub.PipeV("compile-linux-amd64", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:compile-linux-amd64", "CGO_ENABLED=0", "GOOS=linux", "GOARCH=amd64", "go", "build", "-ldflags=-s -w", "-o", "target/bin/execllel-linux-amd64", ".").MustWait()
+		r.Cmd("id:compile-linux-amd64", "CGO_ENABLED=0", "GOOS=linux", "GOARCH=amd64", "go", "build", getBuildLdflags(), "-o", "target/bin/execllel-linux-amd64", ".").MustWait()
 	}).DependsOn(verify).WithGroup(linuxGroup).WithCmd("amd64").WithDesc("Compile Linux amd64 binary")
 
 	compileLinuxArm64 := hub.PipeV("compile-linux-arm64", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:compile-linux-arm64", "CGO_ENABLED=0", "GOOS=linux", "GOARCH=arm64", "go", "build", "-ldflags=-s -w", "-o", "target/bin/execllel-linux-arm64", ".").MustWait()
+		r.Cmd("id:compile-linux-arm64", "CGO_ENABLED=0", "GOOS=linux", "GOARCH=arm64", "go", "build", getBuildLdflags(), "-o", "target/bin/execllel-linux-arm64", ".").MustWait()
 	}).DependsOn(verify).WithGroup(linuxGroup).WithCmd("arm64").WithDesc("Compile Linux arm64 binary")
 
 	hub.Pipes("compile-linux", compileLinuxAmd64, compileLinuxArm64).
 		WithGroup(linuxGroup).WithCmd("all").WithDesc("Compile all Linux binaries in parallel")
 
 	compileDarwinAmd64 := hub.PipeV("compile-darwin-amd64", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:compile-darwin-amd64", "CGO_ENABLED=0", "GOOS=darwin", "GOARCH=amd64", "go", "build", "-ldflags=-s -w", "-o", "target/bin/execllel-darwin-amd64", ".").MustWait()
+		r.Cmd("id:compile-darwin-amd64", "CGO_ENABLED=0", "GOOS=darwin", "GOARCH=amd64", "go", "build", getBuildLdflags(), "-o", "target/bin/execllel-darwin-amd64", ".").MustWait()
 	}).DependsOn(verify).WithGroup(darwinGroup).WithCmd("amd64").WithDesc("Compile macOS amd64 binary")
 
 	compileDarwinArm64 := hub.PipeV("compile-darwin-arm64", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:compile-darwin-arm64", "CGO_ENABLED=0", "GOOS=darwin", "GOARCH=arm64", "go", "build", "-ldflags=-s -w", "-o", "target/bin/execllel-darwin-arm64", ".").MustWait()
+		r.Cmd("id:compile-darwin-arm64", "CGO_ENABLED=0", "GOOS=darwin", "GOARCH=arm64", "go", "build", getBuildLdflags(), "-o", "target/bin/execllel-darwin-arm64", ".").MustWait()
 	}).DependsOn(verify).WithGroup(darwinGroup).WithCmd("arm64").WithDesc("Compile macOS arm64 binary")
 
 	hub.Pipes("compile-darwin", compileDarwinAmd64, compileDarwinArm64).
 		WithGroup(darwinGroup).WithCmd("all").WithDesc("Compile all macOS binaries in parallel")
 
 	compileWindowsAmd64 := hub.PipeV("compile-windows-amd64", func(ctx context.Context, r *execllel.Runner) {
-		r.Cmd("id:compile-windows-amd64", "CGO_ENABLED=0", "GOOS=windows", "GOARCH=amd64", "go", "build", "-ldflags=-s -w", "-o", "target/bin/execllel-windows-amd64.exe", ".").MustWait()
+		r.Cmd("id:compile-windows-amd64", "CGO_ENABLED=0", "GOOS=windows", "GOARCH=amd64", "go", "build", getBuildLdflags(), "-o", "target/bin/execllel-windows-amd64.exe", ".").MustWait()
 	}).DependsOn(verify).WithGroup(windowsGroup).WithCmd("amd64").WithDesc("Compile Windows amd64 binary")
 
 	hub.Pipes("compile-windows", compileWindowsAmd64).
@@ -165,22 +160,56 @@ func main() {
 		WithDesc("Package all cross-compiled binaries into target/dist/ (.tar.gz, .base64.txt, .sha256.txt)")
 
 	// 10. Release operations
-	releaseGroup := pipellel.NewGroup("release", "Git release operations")
+	releaseGroup := pipellel.NewGroup("release", "Release management operations")
+
+	compileAndDist := func(ctx context.Context, ver string) error {
+		_ = os.Setenv("EXECLLEL_BUILD_VERSION", ver)
+		defer func() { _ = os.Unsetenv("EXECLLEL_BUILD_VERSION") }()
+
+		if err := hub.Run(ctx, pipellel.Options{
+			Target: "dist",
+			Options: execllel.Options{
+				PrefixedOutput: true,
+			},
+		}); err != nil {
+			return err
+		}
+
+		if err := os.WriteFile("target/dist/version.txt", []byte(ver+"\n"), 0644); err != nil {
+			return fmt.Errorf("failed to write target/dist/version.txt: %w", err)
+		}
+		return nil
+	}
 
 	var notExists bool
+	var releaseExistsArgs []string
 
 	hub.PipeV("release-exists", func(ctx context.Context, r *execllel.Runner) {
 		ver := version.Version()
+		if len(releaseExistsArgs) > 0 && releaseExistsArgs[0] != "" {
+			ver = releaseExistsArgs[0]
+		}
 		args := []string{"id:release-exists"}
 		if notExists {
 			args = append(args, "--not")
 		}
 		args = append(args, ver)
 		shsgit.TagExists.Cmd(r, args...).MustWait()
-	}).WithGroup(releaseGroup).WithCmd("exists").WithDesc("Check if Git release tag already exists").
+	}).WithArgs(&releaseExistsArgs).WithGroup(releaseGroup).WithCmd("exists").
+		WithDesc("Check if Git release tag exists locally or on remote origin").
 		WithFlags(func(flags *pflag.FlagSet) {
 			flags.BoolVarP(&notExists, "not", "n", false, "Fail if the release tag already exists (succeed if it does not)")
 		})
+
+	var releaseNotExistsArgs []string
+	hub.PipeV("release-not-exists", func(ctx context.Context, r *execllel.Runner) {
+		ver := version.Version()
+		if len(releaseNotExistsArgs) > 0 && releaseNotExistsArgs[0] != "" {
+			ver = releaseNotExistsArgs[0]
+		}
+		shsgit.TagExists.Cmd(r, "id:release-not-exists", "--not", ver).MustWait()
+	}).WithArgs(&releaseNotExistsArgs).WithGroup(releaseGroup).WithCmd("not-exists").
+		WithDesc("Check if Git release tag does NOT exist locally or on remote origin")
 
 	var releaseDropArgs []string
 	hub.PipeV("release-drop", func(ctx context.Context, r *execllel.Runner) {
@@ -224,31 +253,6 @@ func main() {
 		shsgit.TagExists.Cmd(r, "id:check-tag", "--not", version.Version()).MustWait()
 	}).WithGroup(releaseGroup).WithCmd("check").WithDesc("Pre-flight check: verify clean status, synced upstream, tag does not exist")
 
-	var pushLatest bool
-
-	hub.PipeV("release-push", func(ctx context.Context, r *execllel.Runner) {
-		args := []string{"id:release-push"}
-		if pushLatest {
-			args = append(args, "--push-latest")
-		}
-		ghreleaseProc.Cmd(r, args...).MustWait()
-	}).DependsOn(distPipe).WithGroup(releaseGroup).WithCmd("push").
-		WithDesc("Publish distribution artifacts to GitHub Releases (edge by default)").
-		WithFlags(func(flags *pflag.FlagSet) {
-			flags.BoolVarP(&pushLatest, "push-latest", "l", false, "Also publish artifacts to the versioned release channel")
-		})
-
-	// release-dist guarantees dist is only built AFTER release-check passes
-	releaseDist := hub.Pipe("release-dist", func(ctx context.Context, r *execllel.Runner) error {
-		return hub.Run(ctx, pipellel.Options{
-			Target: "dist",
-			Options: execllel.Options{
-				PrefixedOutput: true,
-			},
-		})
-	}).DependsOn(releaseCheck).WithGroup(releaseGroup).WithCmd("dist").
-		WithDesc("Build release distribution artifacts after pre-flight check")
-
 	// Create and push Git release tag
 	releaseTag := hub.PipeV("release-tag", func(ctx context.Context, r *execllel.Runner) {
 		ver := version.Version()
@@ -259,17 +263,113 @@ func main() {
 			return
 		}
 		r.Cmd("id:tag-push", "git", "push", "origin", ver).MustWait()
-	}).DependsOn(releaseDist).WithGroup(releaseGroup).WithCmd("tag").
-		WithDesc("Create and push Git release tag after pre-flight check and packaging")
+	}).DependsOn(releaseCheck).WithGroup(releaseGroup).WithCmd("tag").
+		WithDesc("Create and push Git release tag after pre-flight check")
 
-	// Full release lifecycle: check -> verify -> compile -> dist -> tag -> push (versioned release + edge)
-	hub.PipeV("release-do", func(ctx context.Context, r *execllel.Runner) {
-		ghreleaseProc.Cmd(r, "id:release-push", "--push-latest").MustWait()
+	var releaseGithubArgs []string
+	releaseGithub := hub.Pipe("release-github", func(ctx context.Context, r *execllel.Runner) error {
+		ver := version.Version()
+		if len(releaseGithubArgs) > 0 && releaseGithubArgs[0] != "" {
+			ver = releaseGithubArgs[0]
+		}
+		if err := compileAndDist(ctx, ver); err != nil {
+			return err
+		}
+		return ghrelease.Publish(ghrelease.Options{
+			RepoDir: ".",
+			DistDir: "target/dist",
+			Version: ver,
+			DryRun:  os.Getenv("EXECLLEL_PUSH_DRY_RUN") == "1",
+		})
+	}).WithArgs(&releaseGithubArgs).WithGroup(releaseGroup).WithCmd("github").
+		WithDesc("Compile versioned binaries, package dist, and publish to GitHub Release for current version")
+
+	releaseEdge := hub.Pipe("release-edge", func(ctx context.Context, r *execllel.Runner) error {
+		commit := ghrelease.GetGitCommit(".")
+		edgeVer := ghrelease.EdgeVersion(version.Version(), commit)
+
+		if err := compileAndDist(ctx, edgeVer); err != nil {
+			return err
+		}
+		return ghrelease.PublishEdge(ghrelease.Options{
+			RepoDir: ".",
+			DistDir: "target/dist",
+			Version: edgeVer,
+			DryRun:  os.Getenv("EXECLLEL_PUSH_DRY_RUN") == "1",
+		})
+	}).WithGroup(releaseGroup).WithCmd("edge").
+		WithDesc("Compile edge binaries with git commit, package dist, and publish to GitHub Pre-release edge")
+
+	hub.Pipes("release-github-edge", releaseEdge).
+		WithGroup(releaseGroup).WithCmd("github-edge").
+		WithDesc("Alias for 'release edge'")
+
+	var pushLatest bool
+	hub.Pipe("release-push", func(ctx context.Context, r *execllel.Runner) error {
+		if pushLatest {
+			ver := version.Version()
+			if err := compileAndDist(ctx, ver); err != nil {
+				return err
+			}
+			if err := ghrelease.Publish(ghrelease.Options{
+				RepoDir: ".",
+				DistDir: "target/dist",
+				Version: ver,
+				DryRun:  os.Getenv("EXECLLEL_PUSH_DRY_RUN") == "1",
+			}); err != nil {
+				return err
+			}
+		}
+		commit := ghrelease.GetGitCommit(".")
+		edgeVer := ghrelease.EdgeVersion(version.Version(), commit)
+		if err := compileAndDist(ctx, edgeVer); err != nil {
+			return err
+		}
+		return ghrelease.PublishEdge(ghrelease.Options{
+			RepoDir: ".",
+			DistDir: "target/dist",
+			Version: edgeVer,
+			DryRun:  os.Getenv("EXECLLEL_PUSH_DRY_RUN") == "1",
+		})
+	}).WithGroup(releaseGroup).WithCmd("push").
+		WithDesc("Publish distribution artifacts to GitHub Releases (edge by default, or --push-latest)").
+		WithFlags(func(flags *pflag.FlagSet) {
+			flags.BoolVarP(&pushLatest, "push-latest", "l", false, "Also compile and publish artifacts to the versioned release channel")
+		})
+
+	// Full release lifecycle: check -> tag & push -> publish versioned release -> publish edge pre-release
+	hub.Pipe("release-do", func(ctx context.Context, r *execllel.Runner) error {
+		// 1. Versioned release
+		ver := version.Version()
+		if err := compileAndDist(ctx, ver); err != nil {
+			return err
+		}
+		if err := ghrelease.Publish(ghrelease.Options{
+			RepoDir: ".",
+			DistDir: "target/dist",
+			Version: ver,
+			DryRun:  os.Getenv("EXECLLEL_PUSH_DRY_RUN") == "1",
+		}); err != nil {
+			return err
+		}
+
+		// 2. Edge release
+		commit := ghrelease.GetGitCommit(".")
+		edgeVer := ghrelease.EdgeVersion(ver, commit)
+		if err := compileAndDist(ctx, edgeVer); err != nil {
+			return err
+		}
+		return ghrelease.PublishEdge(ghrelease.Options{
+			RepoDir: ".",
+			DistDir: "target/dist",
+			Version: edgeVer,
+			DryRun:  os.Getenv("EXECLLEL_PUSH_DRY_RUN") == "1",
+		})
 	}).DependsOn(releaseTag).WithGroup(releaseGroup).WithCmd("do").
-		WithDesc("Full release lifecycle (check -> verify -> compile -> dist -> tag -> GitHub Releases latest & edge)")
+		WithDesc("Full release lifecycle (check -> tag & push -> publish versioned release -> publish edge pre-release)")
 
 	// 11. All: complete build lifecycle (clean -> tidy -> verify -> build -> compile -> dist)
-	hub.Pipes("all", build, distPipe).WithDesc("Execute full build lifecycle (clean, tidy, verify, build, dist)")
+	hub.Pipes("all", build, distPipe, releaseGithub).WithDesc("Execute full build lifecycle (clean, tidy, verify, build, dist)")
 
 	cmd := pipellelcmd.New(hub, pipellelcmd.Options{
 		Use:   "build",

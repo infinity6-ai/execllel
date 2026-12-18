@@ -90,8 +90,12 @@ func NewCheckCommand(ctx context.Context) *cobra.Command {
 			}
 
 			if channel == "edge" {
-				fmt.Fprintf(cmd.OutOrStdout(), "edge channel available (current: %s, remote: %s)\n", currentVer, remoteVer)
-				fmt.Fprintf(cmd.OutOrStdout(), "Run 'execllel update do --edge' to install edge build.\n")
+				if remoteVer == currentVer {
+					fmt.Fprintf(cmd.OutOrStdout(), "execllel is up to date (edge version: %s)\n", currentVer)
+				} else {
+					fmt.Fprintf(cmd.OutOrStdout(), "edge channel available (current: %s, remote: %s)\n", currentVer, remoteVer)
+					fmt.Fprintf(cmd.OutOrStdout(), "Run 'execllel update do --edge' to install edge build.\n")
+				}
 				return nil
 			}
 
@@ -127,7 +131,7 @@ func NewDoCommand(ctx context.Context) *cobra.Command {
 			baseURL := GetBaseURL()
 			currentVer := version.Version()
 
-			if !edge && !force {
+			if !force {
 				remoteVer, err := FetchRemoteVersion(ctx, nil, baseURL, channel)
 				if err == nil && remoteVer == currentVer {
 					fmt.Fprintf(cmd.OutOrStdout(), "execllel is already up to date (%s)\n", currentVer)
