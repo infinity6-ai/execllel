@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/infinity6-ai/execllel/_build/internal/dist"
 	"github.com/infinity6-ai/execllel/_build/internal/ghrelease"
 	"github.com/infinity6-ai/execllel/_build/internal/versioninc"
 	"github.com/infinity6-ai/execllel/execllel"
+	"github.com/infinity6-ai/execllel/execz"
 	"github.com/infinity6-ai/execllel/must"
 	"github.com/infinity6-ai/execllel/pipellel"
 	"github.com/infinity6-ai/execllel/pipellel/pipellelcmd"
@@ -246,23 +248,43 @@ func main() {
 		WithCmd("drop").
 		WithDesc("Delete release tags locally, on remote origin, and on GitHub Releases (requires <version>...)")
 
-	// Pre-flight check: validates clean git status, upstream tracking, and tag absence
+	// Pre-flight check: validates clean git status, upstream tracking, and tag absence (unless already pointing to current HEAD)
 	releaseCheck := hub.PipeV("release-check", func(ctx context.Context, r *execllel.Runner) {
 		shsgit.PorcelainCheck.Cmd(r, "id:check-clean").MustWait()
-		shsgit.UpstreamCheck.Cmd(r, "id:check-upstream").MustWait()
-		shsgit.TagExists.Cmd(r, "id:check-tag", "--not", version.Version()).MustWait()
-	}).WithGroup(releaseGroup).WithCmd("check").WithDesc("Pre-flight check: verify clean status, synced upstream, tag does not exist")
+		r.Push(shsgit.UpstreamCheck.Command("id:check-upstream").WithEnv("GIT_SSH_COMMAND=ssh")).MustWait()
+
+		ver := version.Version()
+		headSHA := strings.TrimSpace(execz.Cmd("git", "rev-parse", "HEAD").CaptureStdoutOnly().Run().StdoutString())
+		tagSHA := strings.TrimSpace(execz.Cmd("git", "rev-parse", "-q", "--verify", "refs/tags/"+ver+"^{commit}").CaptureStdoutOnly().Run().StdoutString())
+
+		if tagSHA != "" {
+			if headSHA != tagSHA {
+				must.Must(fmt.Errorf("tag %q already exists on a different commit (%s vs HEAD %s)", ver, tagSHA, headSHA))
+			}
+			fmt.Printf("==> Tag %q already points to current HEAD (%s)\n", ver, headSHA)
+			return
+		}
+
+		r.Push(shsgit.TagExists.Command("id:check-tag", "--not", ver).WithEnv("GIT_SSH_COMMAND=ssh")).MustWait()
+	}).WithGroup(releaseGroup).WithCmd("check").WithDesc("Pre-flight check: verify clean status, synced upstream, tag does not exist on another commit")
 
 	// Create and push Git release tag
 	releaseTag := hub.PipeV("release-tag", func(ctx context.Context, r *execllel.Runner) {
 		ver := version.Version()
-		r.Cmd("id:tag-create", "git", "tag", ver).MustWait()
+		headSHA := strings.TrimSpace(execz.Cmd("git", "rev-parse", "HEAD").CaptureStdoutOnly().Run().StdoutString())
+		tagSHA := strings.TrimSpace(execz.Cmd("git", "rev-parse", "-q", "--verify", "refs/tags/"+ver+"^{commit}").CaptureStdoutOnly().Run().StdoutString())
+
+		if tagSHA != headSHA {
+			r.Cmd("id:tag-create", "git", "tag", ver).MustWait()
+		} else {
+			fmt.Printf("==> Tag %s already exists on current HEAD\n", ver)
+		}
 
 		if os.Getenv("EXECLLEL_PUSH_DRY_RUN") == "1" {
 			fmt.Printf("==> Dry run: skipping git push origin %s\n", ver)
 			return
 		}
-		r.Cmd("id:tag-push", "git", "push", "origin", ver).MustWait()
+		r.Push(r.Command("id:tag-push", "git", "push", "origin", ver).WithEnv("GIT_SSH_COMMAND=ssh")).MustWait()
 	}).DependsOn(releaseCheck).WithGroup(releaseGroup).WithCmd("tag").
 		WithDesc("Create and push Git release tag after pre-flight check")
 
