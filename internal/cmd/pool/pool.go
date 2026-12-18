@@ -15,7 +15,6 @@ import (
 
 	"github.com/infinity6-ai/execllel/execpool"
 	"github.com/infinity6-ai/execllel/internal/cmd/runner"
-	"github.com/infinity6-ai/execllel/must"
 	"github.com/infinity6-ai/execllel/plannedllel"
 	"github.com/spf13/cobra"
 )
@@ -43,7 +42,7 @@ func NewCommand(ctx context.Context) *cobra.Command {
 	}
 
 	cmd := &cobra.Command{
-		Use:   "pool [flags] <inputs.txt | ->",
+		Use:   "pool [flags] <inputs.txt | -> [-- <command...>]",
 		Short: "Execute a command template concurrently for each line of input",
 		Example: `  # Run commands concurrently with 4 workers from an input file
   execllel pool --cmd '["echo", "prefix", ":execllel", "suffix"]' -j 4 inputs.txt
@@ -51,15 +50,43 @@ func NewCommand(ctx context.Context) *cobra.Command {
   # Read inputs from stdin
   cat inputs.txt | execllel pool --cmd '["echo", "prefix", ":execllel", "suffix"]' -
 
+  # Using positional arguments for the command
+  cat inputs.txt | execllel pool -j 4 - -- echo Item: :execllel
+
   # Using space-separated command template and custom placeholder
   execllel pool --cmd 'echo Item: {}' -I '{}' -v inputs.txt`,
-		Args:          cobra.ExactArgs(1),
+		Args: func(cmd *cobra.Command, args []string) error {
+			dash := cmd.ArgsLenAtDash()
+			if dash == -1 {
+				return cobra.ExactArgs(1)(cmd, args)
+			}
+			if dash != 1 {
+				return fmt.Errorf("accepts 1 arg(s) before '--', received %d", dash)
+			}
+			if len(args) <= dash {
+				return fmt.Errorf("expected command after '--'")
+			}
+			return nil
+		},
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			templateCmd, err := ParseCommandTemplate(flags.cmdTemplate)
-			if err != nil {
-				return fmt.Errorf("failed to parse --cmd: %w", err)
+			dash := cmd.ArgsLenAtDash()
+			var templateCmd []string
+			if dash != -1 {
+				if flags.cmdTemplate != "" {
+					return fmt.Errorf("cannot use both --cmd flag and positional command arguments after '--'")
+				}
+				templateCmd = args[dash:]
+			} else {
+				if flags.cmdTemplate == "" {
+					return fmt.Errorf("command template is required (via --cmd flag or positional arguments after '--')")
+				}
+				var err error
+				templateCmd, err = ParseCommandTemplate(flags.cmdTemplate)
+				if err != nil {
+					return fmt.Errorf("failed to parse --cmd: %w", err)
+				}
 			}
 
 			var reader io.Reader
@@ -134,8 +161,7 @@ func NewCommand(ctx context.Context) *cobra.Command {
 
 	runner.AddExecutionFlags(cmd, &flags.ExecutionFlags)
 
-	cmd.Flags().StringVar(&flags.cmdTemplate, "cmd", "", "Command template to execute for each input line (required, supports JSON array or command line)")
-	must.Must(cmd.MarkFlagRequired("cmd"))
+	cmd.Flags().StringVar(&flags.cmdTemplate, "cmd", "", "Command template to execute for each input line (supports JSON array or command line)")
 
 	cmd.Flags().StringVarP(&flags.placeholder, "placeholder", "I", ":execllel", "Placeholder token in command template to be replaced by input line")
 	cmd.Flags().StringVarP(&flags.baseDir, "base-dir", "C", "", "Base working directory for executed commands")

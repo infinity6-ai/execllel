@@ -37,7 +37,7 @@ Shell Autocompletion:
   execllel run plan.json
 
   # Execute a command template concurrently across input lines:
-  cat urls.txt | execllel pool -j 4 -- curl -sSL :execllel
+  cat urls.txt | execllel pool -j 4 - -- curl -sSL :execllel
 
   # Check for updates or apply self-update:
   execllel update check

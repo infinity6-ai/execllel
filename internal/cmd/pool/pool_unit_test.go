@@ -40,7 +40,7 @@ func TestUnitPool_NewCommand(t *testing.T) {
 	cmd := pool.NewCommand(ctx)
 
 	require.NotNil(t, cmd)
-	require.Equal(t, "pool [flags] <inputs.txt | ->", cmd.Use)
+	require.Equal(t, "pool [flags] <inputs.txt | -> [-- <command...>]", cmd.Use)
 
 	cmdFlag := cmd.Flags().Lookup("cmd")
 	require.NotNil(t, cmdFlag)
