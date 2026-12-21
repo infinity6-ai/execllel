@@ -14,11 +14,11 @@ import (
 func TestUnitGhrelease_CollectAssets(t *testing.T) {
 	t.Parallel()
 	type testScenario struct {
-		setupDist   func(string)
-		setupRepo   func(string)
-		wantCount   int
-		wantErr     bool
-		errMsg      string
+		setupDist func(string)
+		setupRepo func(string)
+		wantCount int
+		wantErr   bool
+		errMsg    string
 	}
 
 	check := func(t *testing.T, s testScenario) {
