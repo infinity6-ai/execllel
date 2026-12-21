@@ -10,9 +10,9 @@ import (
 
 func TestUnitVersion(t *testing.T) {
 	type testScenario struct {
-		customVal   string
-		wantExact   string
-		wantPrefix  string
+		customVal  string
+		wantExact  string
+		wantPrefix string
 	}
 
 	check := func(t *testing.T, s testScenario) {
