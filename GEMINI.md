@@ -111,7 +111,7 @@ To run unit tests:
 ```bash
 ./build.sh test
 # or:
-go test -run '^TestUnit.*$' ./...
+go test -timeout=30s -race -run '^TestUnit.*$' ./...
 ```
 
 ## Package & File Naming Conventions

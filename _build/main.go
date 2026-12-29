@@ -91,7 +91,7 @@ func main() {
 	// 5. Test suite (runs go vet and unit tests in parallel, runs after tidy)
 	test := hub.PipeV("test", func(ctx context.Context, r *execllel.Runner) {
 		vetJob := r.Cmd("id:vet", "go", "vet", "./...", "./_build", "./_build/internal/...")
-		testJob := r.Cmd("id:test", "go", "test", "-run", "^TestUnit.*$", "./...", "./_build/internal/...")
+		testJob := r.Cmd("id:test", "go", "test", "-timeout=30s", "-race", "-run", "^TestUnit.*$", "./...", "./_build/internal/...")
 		vetJob.MustWait()
 		testJob.MustWait()
 	}).DependsOn(tidy).WithDesc("Run go vet and unit test suite in parallel")
